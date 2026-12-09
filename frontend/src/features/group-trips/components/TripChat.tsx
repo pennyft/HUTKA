@@ -91,7 +91,7 @@ export function TripChat({ tripId, meId, writable, className = '' }: Props) {
             <Skeleton className="ml-auto h-10 w-1/2" />
             <Skeleton className="h-10 w-3/5" />
           </div>
-        ) : history.isError ? (
+        ) : history.isError && !history.data ? (
           <div className="py-6 text-center text-sm text-muted">
             <p>Не удалось загрузить историю: {errorMessage(history.error)}</p>
             <button type="button" onClick={() => history.refetch()} className="mt-2 font-medium text-fg underline hover:opacity-80">

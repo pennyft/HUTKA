@@ -4,6 +4,7 @@ import type { CreatePddBody, PddForm, PddQuestion, UpdatePddBody } from './types
 export const MIN_VARIANTS = 2
 export const MAX_VARIANTS = 10
 export const TEXT_MAX = 2000
+export const VARIANT_MAX = 2000
 export const CATEGORY_MAX = 30
 /** В одной попытке теста 10 вопросов (PddRules): активных меньше десяти значит тест недоступен пользователям. */
 export const MIN_ACTIVE = 10
@@ -19,6 +20,8 @@ export function questionProblem(f: PddForm): string | null {
   const variants = f.variants.map((v) => v.trim())
   if (variants.length < MIN_VARIANTS || variants.length > MAX_VARIANTS) return `Вариантов ответа должно быть от ${MIN_VARIANTS} до ${MAX_VARIANTS}`
   if (variants.some((v) => v === '')) return 'Вариант ответа не может быть пустым'
+  const lengthy = variants.findIndex((v) => v.length > VARIANT_MAX)
+  if (lengthy >= 0) return `Вариант ${lengthy + 1} должен содержать не больше ${VARIANT_MAX} символов`
   if (new Set(variants).size !== variants.length) return 'Варианты ответа не должны повторяться'
   if (f.correctIndex < 0 || f.correctIndex >= variants.length) return 'Отметьте верный вариант ответа'
   if (f.category.trim().length > CATEGORY_MAX) return `Категория: не больше ${CATEGORY_MAX} символов`

@@ -20,7 +20,7 @@ export function TestResult({ result }: { result: PddResult }) {
       </p>
       {passed && discount && (
         <p className="mt-3 text-sm text-fg">
-          Скидка {discount.percent}% действует до {formatDateTime(discount.expiresAt)} и применится к ближайшей брони при завершении поездки.
+          Скидка {discount.percent}% действует до {formatDateTime(discount.expiresAt)}. Если вы забронируете машину до этого времени, скидка учтётся при расчёте поездки.
         </p>
       )}
       {!passed && (

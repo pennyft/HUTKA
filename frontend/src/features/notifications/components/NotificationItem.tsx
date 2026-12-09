@@ -6,6 +6,7 @@ import { notificationView } from '../view'
 interface Props {
   notification: AppNotification
   cabinet: Cabinet
+  isPartner: boolean
   now: Date
   onRead: (id: string) => void
 }
@@ -14,8 +15,8 @@ interface Props {
  * Строка уведомления. С ссылкой: переход и отметка прочитанным одним нажатием. Без ссылки: нажатие только отмечает
  * прочитанным. Непрочитанные выделены точкой и жирным заголовком (для скринридера есть скрытая подпись).
  */
-export function NotificationItem({ notification: n, cabinet, now, onRead }: Props) {
-  const view = notificationView(n, cabinet)
+export function NotificationItem({ notification: n, cabinet, isPartner, now, onRead }: Props) {
+  const view = notificationView(n, cabinet, isPartner)
   const markIfUnread = () => {
     if (!n.read) onRead(n.id)
   }

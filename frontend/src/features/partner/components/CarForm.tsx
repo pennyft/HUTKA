@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { errorMessage } from '@/api/errors'
+import { errorMessage, requestFieldErrors } from '@/api/errors'
 import { SelectField, TextAreaField } from '@/features/support/components/FormFields'
 import { PhotoPicker } from '@/shared/photos/PhotoPicker'
 import { usePhotoUploader } from '@/shared/photos/usePhotoUploader'
@@ -16,6 +16,7 @@ import type { BookingMode } from '../types'
 import { ScheduleEditor } from './ScheduleEditor'
 
 const MODES: BookingMode[] = ['instant', 'request_to_book']
+const carFieldNames = Object.keys(carDefaults) as (keyof CarFormValues)[]
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -43,8 +44,9 @@ export function CarForm({ onDone }: { onDone: () => void }) {
     register,
     handleSubmit,
     watch,
+    setError,
     formState: { errors },
-  } = useForm<CarFormValues>({ resolver: zodResolver(carSchema), defaultValues: carDefaults })
+  } = useForm<CarFormValues>({ resolver: zodResolver(carSchema), mode: 'onTouched', defaultValues: carDefaults })
   const mode = watch('bookingMode')
 
   function onValid(v: CarFormValues) {
@@ -53,7 +55,15 @@ export function CarForm({ onDone }: { onDone: () => void }) {
     setPhotoError(photos)
     setScheduleError(schedProblem)
     if (photos || schedProblem) return
-    create.mutate(buildCarBody(v, uploader.urls, scheduleToJson(schedule, scheduleOn)))
+    create.mutate(buildCarBody(v, uploader.urls, scheduleToJson(schedule, scheduleOn)), {
+      onError: (e) => {
+        const fieldErrors = requestFieldErrors(e, carFieldNames)
+        for (const field of carFieldNames) {
+          const message = fieldErrors[field]
+          if (message) setError(field, { message })
+        }
+      },
+    })
   }
 
   return (
@@ -62,10 +72,10 @@ export function CarForm({ onDone }: { onDone: () => void }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Марка" maxLength={64} error={errors.make?.message} {...register('make')} />
           <TextField label="Модель" maxLength={64} error={errors.model?.message} {...register('model')} />
-          <TextField label="Год выпуска" inputMode="numeric" maxLength={4} hint={`Не ранее ${MIN_YEAR}`} error={errors.year?.message} {...register('year')} />
-          <TextField label="Госномер" maxLength={16} error={errors.plateNumber?.message} {...register('plateNumber')} />
-          <TextField label="Пробег, км" inputMode="numeric" hint={`До ${MAX_MILEAGE_KM.toLocaleString('ru-RU')} км`} error={errors.mileageKm?.message} {...register('mileageKm')} />
-          <TextField label="Мест" inputMode="numeric" hint={`От 1 до ${MAX_SEATS}`} error={errors.seats?.message} {...register('seats')} />
+          <TextField label="Год выпуска" inputMode="numeric" maxLength={4} hint={`Не ранее ${MIN_YEAR}.`} error={errors.year?.message} {...register('year')} />
+          <TextField label="Госномер" maxLength={16} placeholder="1234 АВ-7" error={errors.plateNumber?.message} {...register('plateNumber')} />
+          <TextField label="Пробег, км" inputMode="numeric" hint={`До ${MAX_MILEAGE_KM.toLocaleString('ru-RU')} км.`} error={errors.mileageKm?.message} {...register('mileageKm')} />
+          <TextField label="Мест" inputMode="numeric" hint={`От 1 до ${MAX_SEATS}.`} error={errors.seats?.message} {...register('seats')} />
           <SelectField label="Топливо" error={errors.fuelType?.message} {...register('fuelType')}>
             <option value="">Выберите</option>
             {FUEL_ORDER.map((f) => (
@@ -93,8 +103,8 @@ export function CarForm({ onDone }: { onDone: () => void }) {
       </Section>
 
       <Section title="Условия аренды">
-        <TextField label="Адрес, где забирают машину" maxLength={255} hint="Сервер сам найдёт точку на карте по адресу" placeholder="Минск, пр. Независимости, 1" error={errors.address?.message} {...register('address')} />
-        <TextField label="Цена за час, BYN" inputMode="decimal" error={errors.pricePerHour?.message} {...register('pricePerHour')} />
+        <TextField label="Адрес, где забирают машину" maxLength={255} hint="По адресу определим точку на карте." placeholder="Минск, пр. Независимости, 1" error={errors.address?.message} {...register('address')} />
+        <TextField label="Цена за час, BYN" inputMode="decimal" placeholder="12,50" error={errors.pricePerHour?.message} {...register('pricePerHour')} />
         <fieldset>
           <legend className="mb-1.5 text-xs font-medium text-fg">Режим бронирования</legend>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -117,8 +127,8 @@ export function CarForm({ onDone }: { onDone: () => void }) {
 
       <Section title="Документы">
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField label="Номер техпаспорта" maxLength={64} error={errors.techPassportNumber?.message} {...register('techPassportNumber')} />
-          <TextField label="Номер страхового полиса" maxLength={64} error={errors.insurancePolicyNumber?.message} {...register('insurancePolicyNumber')} />
+          <TextField label="Номер техпаспорта" maxLength={64} placeholder="АВ 1234567" error={errors.techPassportNumber?.message} {...register('techPassportNumber')} />
+          <TextField label="Номер страхового полиса" maxLength={64} placeholder="АА 1234567" error={errors.insurancePolicyNumber?.message} {...register('insurancePolicyNumber')} />
         </div>
         <TextField label="Техосмотр действителен до" type="date" min={todayLocal()} error={errors.inspectionExpiryDate?.message} {...register('inspectionExpiryDate')} />
       </Section>

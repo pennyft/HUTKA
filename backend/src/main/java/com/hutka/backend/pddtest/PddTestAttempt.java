@@ -42,6 +42,10 @@ public class PddTestAttempt {
     @Column(name = "question_ids", nullable = false, columnDefinition = "jsonb")
     private String questionIdsJson;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "question_snapshot", columnDefinition = "jsonb")
+    private String questionSnapshotJson;
+
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;
 

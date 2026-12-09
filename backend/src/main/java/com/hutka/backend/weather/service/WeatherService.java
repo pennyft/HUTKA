@@ -106,7 +106,7 @@ public class WeatherService {
     }
 
     private static WindowForecast toWindow(WeatherRules.Range range, WeatherRules.Window window) {
-        return new WindowForecast(range.from(), range.to(), window.available(), window.unavailableReason(),
+        return new WindowForecast(range.from(), range.to(), window.available(), window.unavailableReason(), window.partial(),
                 window.warnings().stream().map(w -> new HazardWindow(w.hazard(), w.startsAt(), w.endsAt())).toList());
     }
 

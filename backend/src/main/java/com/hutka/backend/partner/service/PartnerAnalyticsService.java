@@ -133,7 +133,8 @@ public class PartnerAnalyticsService {
             Object[] row = rows.get(cursor.toString());
             result.add(new RevenuePoint(cursor.toString(),
                     row == null ? BigDecimal.ZERO.setScale(2) : decimal(row[1]),
-                    row == null ? 0 : ((Number) row[2]).longValue()));
+                    row == null ? 0 : ((Number) row[2]).longValue(),
+                    row != null && Boolean.TRUE.equals(row[3])));
             cursor = "week".equals(unit) ? cursor.plusWeeks(1) : cursor.plusMonths(1);
         }
         return result;

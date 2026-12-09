@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { notificationView } from './view'
 
-const v = (type: string, payload: Record<string, unknown> | null, cabinet: 'renter' | 'partner' = 'renter') => notificationView({ type, payload }, cabinet)
+const v = (type: string, payload: Record<string, unknown> | null, cabinet: 'renter' | 'partner' = 'renter', isPartner = cabinet === 'partner') =>
+  notificationView({ type, payload }, cabinet, isPartner)
 
 const booking = { bookingId: 'b1', carId: 'c1', car: 'Skoda Octavia', plannedStartAt: '2026-10-20T10:00:00Z', plannedEndAt: '2026-10-20T12:00:00Z' }
 
@@ -22,10 +23,24 @@ describe('бронь', () => {
     expect(v('booking_status_changed', { ...booking, status: 'pending', confirmed: true }).title).toBe('Бронь подтверждена')
     expect(v('booking_status_changed', { ...booking, status: 'active' }).title).toBe('Поездка началась')
     expect(v('booking_status_changed', { ...booking, status: 'finished' }).title).toBe('Поездка завершена')
-    const declined = v('booking_status_changed', { ...booking, status: 'cancelled', declineReason: 'Машина в ремонте' })
+    const declined = v('booking_status_changed', { ...booking, status: 'cancelled', partnerDeclined: true, declineReason: 'Машина в ремонте' })
     expect(declined.title).toBe('Партнёр отклонил бронь')
     expect(declined.body).toContain('Причина: Машина в ремонте')
     expect(v('booking_status_changed', { ...booking, status: 'cancelled' }).title).toBe('Бронь отменена')
+  })
+  it('показывает причину автоматической отмены без обвинения партнёра', () => {
+    const cancelled = v('booking_status_changed', {
+      ...booking, status: 'cancelled', confirmed: true, declineReason: 'Машина не возвращена предыдущим арендатором',
+    })
+    expect(cancelled.title).toBe('Бронь отменена')
+    expect(cancelled.body).toContain('Причина: Машина не возвращена предыдущим арендатором')
+  })
+  it('показывает новый адрес и ведёт к бронированию арендатора', () => {
+    const r = v('booking_pickup_changed', { ...booking, address: 'Минск, ул. Немига, 3' }, 'partner')
+    expect(r.title).toContain('Адрес')
+    expect(r.body).toContain('Минск, ул. Немига, 3')
+    expect(r.body).toContain('Skoda Octavia')
+    expect(r.to).toBe('/app/bookings/b1')
   })
   it('общие типы ведут в тот кабинет, где открыт список', () => {
     expect(v('booking_status_changed', { ...booking, status: 'active' }, 'renter').to).toBe('/app/bookings/b1')
@@ -52,6 +67,14 @@ describe('ВУ и машины', () => {
     const r = v('car_approved', { carId: 'c1', car: 'Kia Rio', becamePartner: true })
     expect(r.title).toBe('«Kia Rio» одобрена')
     expect(r.body).toContain('кабинет партнёра')
+  })
+  it('отклонённая машина ведёт к заявкам или машинам по роли пользователя', () => {
+    const payload = { carId: 'c1', car: 'Kia Rio', reason: 'Нужно новое фото' }
+    const applicant = v('car_rejected', payload)
+    expect(applicant.to).toBe('/app/become-partner')
+    expect(applicant.body).toContain('Нужно новое фото')
+    expect(v('car_rejected', payload, 'renter', true).to).toBe('/partner/cars')
+    expect(v('car_rejected', payload, 'partner').to).toBe('/partner/cars')
   })
   it('скрытие снято, но остаётся скрытой из-за страйков', () => {
     const r = v('car_unhidden_by_admin', { car: 'Kia Rio', visible: false })

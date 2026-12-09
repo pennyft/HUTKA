@@ -7,13 +7,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Mail } from 'lucide-react'
 import { authApi } from '../api'
 import { useAuthStore } from '../store'
-import { errorMessage } from '@/api/errors'
+import { errorMessage, requestFieldErrors } from '@/api/errors'
+import { emailSchema } from '@/shared/lib/inputValidation'
 import { Button } from '@/shared/ui/Button'
 import { TextField } from '@/shared/ui/fields'
 import { toast } from '@/shared/ui/toast'
 
 const schema = z.object({
-  email: z.string().trim().min(1, 'Обязательное поле').email('Введите корректный email'),
+  email: emailSchema,
   code: z.string().regex(/^\d{6}$/, 'Код состоит из 6 цифр'),
 })
 type FormValues = z.infer<typeof schema>
@@ -27,7 +28,7 @@ export default function VerifyEmailPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const setToken = useAuthStore((s) => s.setToken)
-  const stateEmail = (useLocation().state as { email?: string } | null)?.email ?? ''
+  const stateEmail = emailSchema.safeParse((useLocation().state as { email?: string } | null)?.email).data ?? ''
   const [resending, setResending] = useState(false)
   const {
     register,
@@ -35,7 +36,7 @@ export default function VerifyEmailPage() {
     getValues,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: stateEmail, code: '' } })
+  } = useForm<FormValues>({ resolver: zodResolver(schema), mode: 'onTouched', defaultValues: { email: stateEmail, code: '' } })
 
   async function onSubmit(values: FormValues) {
     try {
@@ -45,19 +46,21 @@ export default function VerifyEmailPage() {
       navigate('/app', { replace: true })
     } catch (e) {
       // 400 «Неверный или истёкший код»
-      setError('code', { message: errorMessage(e) })
+      const fields = requestFieldErrors(e, ['email', 'code'])
+      if (fields.email && !stateEmail) setError('email', { message: fields.email })
+      else setError('code', { message: fields.code ?? errorMessage(e) })
     }
   }
 
   async function resend() {
-    const email = getValues('email').trim()
-    if (!email) {
-      setError('email', { message: 'Введите email' })
+    const email = emailSchema.safeParse(getValues('email'))
+    if (!email.success) {
+      setError('email', { message: email.error.issues[0].message })
       return
     }
     setResending(true)
     try {
-      await authApi.resendCode(email)
+      await authApi.resendCode(email.data)
       toast.success('Код отправлен повторно.')
     } catch (e) {
       toast.error(errorMessage(e))
@@ -84,13 +87,12 @@ export default function VerifyEmailPage() {
         </p>
       </div>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-        {!stateEmail && <TextField label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register('email')} />}
+        {!stateEmail && <TextField label="Email" type="email" maxLength={254} autoComplete="email" error={errors.email?.message} {...register('email')} />}
         <TextField
           label="Код из письма"
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
-          placeholder="000000"
           error={errors.code?.message}
           {...register('code')}
         />

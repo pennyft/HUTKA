@@ -48,17 +48,19 @@ public class PddTestService {
         if (!cycle.open()) {
             throw conflict("Попытки в этом цикле закончились. Новый цикл откроется " + cycle.nextCycleAt());
         }
-        if (questions.countByActiveTrue() < PddRules.QUESTIONS_PER_ATTEMPT) {
+        List<PddIssuedQuestion> picked = questions.findRandomActive(PddRules.QUESTIONS_PER_ATTEMPT)
+                .stream().map(PddIssuedQuestion::from).toList();
+        if (picked.size() < PddRules.QUESTIONS_PER_ATTEMPT) {
             throw conflict("Тест временно недоступен: в базе недостаточно вопросов");
         }
 
-        List<PddQuestion> picked = questions.findRandomActive(PddRules.QUESTIONS_PER_ATTEMPT);
         PddTestAttempt attempt = attempts.save(PddTestAttempt.builder()
                 .userId(userId)
                 .cycleStartedAt(cycle.cycleStartedAt() != null ? cycle.cycleStartedAt() : now)
                 .attemptNumber(cycle.attemptsUsed() + 1)
                 .status(PddAttemptStatus.in_progress)
-                .questionIdsJson(PddJson.write(picked.stream().map(PddQuestion::getId).toList()))
+                .questionIdsJson(PddJson.write(picked.stream().map(PddIssuedQuestion::id).toList()))
+                .questionSnapshotJson(PddJson.write(picked))
                 .startedAt(now)
                 .expiresAt(now.plus(PddRules.TIME_LIMIT))
                 .build());
@@ -86,15 +88,15 @@ public class PddTestService {
         }
 
         List<UUID> issued = attempt.questionIds();
-        Map<UUID, PddQuestion> byId = questions.findAllById(issued).stream()
-                .collect(Collectors.toMap(PddQuestion::getId, Function.identity()));
+        Map<UUID, PddIssuedQuestion> byId = issuedQuestions(attempt).stream()
+                .collect(Collectors.toMap(PddIssuedQuestion::id, Function.identity()));
 
         Map<UUID, Integer> answers = new HashMap<>();
         for (PddAnswerItem item : request.answers()) {
             if (!issued.contains(item.questionId())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Вопрос не входит в эту попытку");
             }
-            PddQuestion question = byId.get(item.questionId());
+            PddIssuedQuestion question = byId.get(item.questionId());
             if (question != null && item.answerIndex() >= question.variants().size()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Недопустимый номер варианта ответа");
             }
@@ -104,7 +106,7 @@ public class PddTestService {
         }
 
         Map<UUID, Integer> correct = byId.values().stream()
-                .collect(Collectors.toMap(PddQuestion::getId, PddQuestion::getCorrectIndex));
+                .collect(Collectors.toMap(PddIssuedQuestion::id, PddIssuedQuestion::correctIndex));
         int errors = PddScoring.countErrors(issued, correct, answers);
         boolean passed = errors <= PddRules.MAX_ERRORS;
 
@@ -144,7 +146,7 @@ public class PddTestService {
                         a.getSubmittedAt(), a.getStatus(), a.getErrorsCount(), a.getPassed()))
                 .toList();
         PddDiscountInfo active = discounts
-                .findFirstByUserIdAndUsedAtIsNullAndExpiresAtAfterOrderByGrantedAtAsc(userId, now)
+                .findFirstByUserIdAndUsedAtIsNullAndBookingIdIsNullAndExpiresAtAfterOrderByGrantedAtAsc(userId, now)
                 .map(PddTestService::toDiscountInfo).orElse(null);
         return new PddHistoryResponse(toCycleInfo(currentCycle(userId, now)), active, list);
     }
@@ -191,15 +193,25 @@ public class PddTestService {
     }
 
     private PddTestStartResponse toStartResponse(PddTestAttempt attempt) {
-        List<UUID> ids = attempt.questionIds();
-        Map<UUID, PddQuestion> byId = questions.findAllById(ids).stream()
-                .collect(Collectors.toMap(PddQuestion::getId, Function.identity()));
-
-        List<PddQuestionResponse> list = ids.stream().map(byId::get).filter(Objects::nonNull)
-                .map(q -> new PddQuestionResponse(q.getId(), q.getText(), q.variants()))
+        List<PddQuestionResponse> list = issuedQuestions(attempt).stream()
+                .map(q -> new PddQuestionResponse(q.id(), q.text(), q.variants()))
                 .toList();
         return new PddTestStartResponse(attempt.getId(), attempt.getAttemptNumber(), PddRules.MAX_ATTEMPTS_PER_CYCLE,
                 attempt.getStartedAt(), attempt.getExpiresAt(), list);
+    }
+
+    private List<PddIssuedQuestion> issuedQuestions(PddTestAttempt attempt) {
+        if (attempt.getQuestionSnapshotJson() != null) {
+            return PddJson.readIssuedQuestions(attempt.getQuestionSnapshotJson());
+        }
+        // ID-only attempts can still be created by an older application instance during deployment.
+        List<UUID> ids = attempt.questionIds();
+        Map<UUID, PddQuestion> byId = questions.findAllById(ids).stream()
+                .collect(Collectors.toMap(PddQuestion::getId, Function.identity()));
+        List<PddIssuedQuestion> snapshot = ids.stream().map(byId::get).filter(Objects::nonNull)
+                .map(PddIssuedQuestion::from).toList();
+        attempt.setQuestionSnapshotJson(PddJson.write(snapshot));
+        return snapshot;
     }
 
     private static PddCycleInfo toCycleInfo(CycleState c) {

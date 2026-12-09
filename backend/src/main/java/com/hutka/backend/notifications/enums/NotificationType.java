@@ -11,6 +11,7 @@ public enum NotificationType {
     booking_new,
     
     booking_status_changed,
+    booking_pickup_changed,
     
     booking_request_expired,
     

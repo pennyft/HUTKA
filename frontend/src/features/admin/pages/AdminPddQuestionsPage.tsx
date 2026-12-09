@@ -10,6 +10,7 @@ import { Pager } from '../components/Pager'
 import { Pill } from '../components/Pills'
 import { QuestionEditor } from '../components/QuestionEditor'
 import { useActiveCount, usePddActions, usePddList } from '../pdd/hooks'
+import { useAdminPageCorrection } from '../hooks'
 import { activeWarning, buildCreateBody, buildUpdateBody, emptyForm, formFromQuestion } from '../pdd/logic'
 import type { PddQuestion } from '../pdd/types'
 
@@ -26,6 +27,7 @@ export default function AdminPddQuestionsPage() {
   const pageParam = Number(sp.get('page'))
   const page = Number.isInteger(pageParam) && pageParam >= 1 ? pageParam - 1 : 0
   const list = usePddList(f === '' ? undefined : f === 'active', page)
+  useAdminPageCorrection(page, list.data?.total, list.isPlaceholderData)
   const activeCount = useActiveCount()
   const { create, update, remove } = usePddActions()
   const [editing, setEditing] = useState<PddQuestion | 'new' | null>(null)
@@ -107,7 +109,7 @@ export default function AdminPddQuestionsPage() {
             <Skeleton key={i} className="h-16 rounded-2xl" />
           ))}
         </div>
-      ) : list.isError ? (
+      ) : list.isError && !list.data ? (
         <div className="rounded-3xl border border-line bg-surface p-8">
           <h2 className="text-lg font-bold text-fg">Не удалось загрузить вопросы</h2>
           <p className="mt-1 text-sm text-muted">{errorMessage(list.error)}</p>

@@ -2,6 +2,7 @@ package com.hutka.backend.car.schedule;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hutka.backend.car.schedule.AvailabilitySchedule.Window;
 import lombok.extern.slf4j.Slf4j;
@@ -30,7 +31,9 @@ import java.util.Optional;
 @Slf4j
 public final class AvailabilityScheduleParser {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = new ObjectMapper()
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
 
     private static final Map<String, DayOfWeek> DAY_KEYS = Map.of(
             "mon", DayOfWeek.MONDAY, "tue", DayOfWeek.TUESDAY, "wed", DayOfWeek.WEDNESDAY,

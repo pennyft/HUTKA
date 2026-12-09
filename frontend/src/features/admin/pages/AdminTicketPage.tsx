@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { useNow } from '@/features/bookings/useNow'
 import { CATEGORY_LABEL } from '@/features/support/labels'
+import { TextAreaField } from '@/features/support/components/FormFields'
 import { formatDateTime } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -17,7 +18,8 @@ import { AUDIENCE_LABEL, authorLabel, conversation, REPLY_MAX, replyProblem, wai
  */
 export default function AdminTicketPage() {
   const { ticketId = '' } = useParams()
-  const { data: t, isPending, isError, error, refetch } = useAdminTicket(ticketId)
+  const ticketList = { pathname: '/admin/tickets', search: useLocation().search }
+  const { data: t, isPending, error, refetch } = useAdminTicket(ticketId)
   const reply = useReplyTicket(ticketId)
   const close = useCloseTicket(ticketId)
   const now = useNow(60_000)
@@ -27,7 +29,7 @@ export default function AdminTicketPage() {
   const items = useMemo(() => (t ? conversation(t) : []), [t])
 
   if (isPending) return <div className="mx-auto max-w-3xl space-y-3 px-4 pt-6"><Skeleton className="h-10 w-2/3" aria-hidden /><Skeleton className="h-72 rounded-3xl" aria-hidden /></div>
-  if (isError) {
+  if (!t) {
     const notFound = error instanceof ApiError && error.status === 404
     return (
       <div className="mx-auto max-w-3xl px-4 pb-10 pt-6">
@@ -40,7 +42,7 @@ export default function AdminTicketPage() {
                 Повторить
               </Button>
             )}
-            <Link to="/admin/tickets" className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
+            <Link to={ticketList} className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
               Все обращения
             </Link>
           </div>
@@ -53,16 +55,17 @@ export default function AdminTicketPage() {
   const waiting = waitingText(t.awaitingAdminSince, now)
 
   function send() {
+    if (reply.isPending || close.isPending) return
     const p = replyProblem(text)
     setProblem(p)
     if (p) return
-    reply.mutate(text.trim(), { onSuccess: () => setText('') })
+    reply.mutate(text.trim(), { onSuccess: () => setText((current) => current === text ? '' : current) })
   }
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 px-4 pb-10 pt-6">
       <div>
-        <Link to="/admin/tickets" className="text-sm text-muted underline hover:opacity-80">
+        <Link to={ticketList} className="text-sm text-muted underline hover:opacity-80">
           Все обращения
         </Link>
         <h1 className="mt-2 break-words text-2xl font-bold tracking-tight text-fg">{t.subject}</h1>
@@ -117,12 +120,12 @@ export default function AdminTicketPage() {
 
       {open ? (
         <section className="space-y-3 rounded-3xl border border-line bg-surface p-4">
-          <label htmlFor="admin-reply" className="block text-xs font-medium text-fg">
-            Ответ
-          </label>
-          <textarea
+          <TextAreaField
             id="admin-reply"
+            label="Ответ"
+
             value={text}
+            error={problem ?? undefined}
             rows={4}
             maxLength={REPLY_MAX}
             onChange={(e) => {
@@ -135,9 +138,7 @@ export default function AdminTicketPage() {
                 send()
               }
             }}
-            className="w-full resize-y rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-fg focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           />
-          {problem && <p role="alert" className="text-xs text-danger">{problem}</p>}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-muted">Ctrl+Enter: отправить</span>
             <div className="flex gap-2">

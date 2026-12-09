@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { BellOff } from 'lucide-react'
 import { errorMessage } from '@/api/errors'
+import { useMe } from '@/features/auth/hooks'
 import { useNow } from '@/features/bookings/useNow'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -16,6 +17,8 @@ import type { Cabinet } from '../types'
  */
 export default function NotificationsPage() {
     const cabinet: Cabinet = useLocation().pathname.startsWith('/partner') ? 'partner' : 'renter'
+    const { data: me } = useMe()
+    const isPartner = me?.isPartner ?? cabinet === 'partner'
     const [unreadOnly, setUnreadOnly] = useState(false)
     const now = useNow(60_000)
     const list = useNotifications(unreadOnly)
@@ -87,7 +90,7 @@ export default function NotificationsPage() {
                     <>
                         <ul className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
                             {items.map((n) => (
-                                <NotificationItem key={n.id} notification={n} cabinet={cabinet} now={now} onRead={(id) => markRead.mutate([id])} />
+                                <NotificationItem key={n.id} notification={n} cabinet={cabinet} isPartner={isPartner} now={now} onRead={(id) => markRead.mutate([id])} />
                             ))}
                         </ul>
                         {list.hasNextPage && (

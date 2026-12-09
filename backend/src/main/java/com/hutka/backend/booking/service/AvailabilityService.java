@@ -8,6 +8,7 @@ import com.hutka.backend.car.enums.BookingMode;
 import com.hutka.backend.car.enums.CarStatus;
 import com.hutka.backend.car.enums.ModerationStatus;
 import com.hutka.backend.car.schedule.AvailabilityScheduleParser;
+import com.hutka.backend.config.RequestFieldException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -35,14 +36,14 @@ public class AvailabilityService {
 
     public void assertCanBook(Car car, Instant start, Instant end, Instant now) {
         if (!end.isAfter(start)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Время окончания должно быть позже времени начала");
+            throw new RequestFieldException("plannedEndAt", "Время окончания должно быть позже времени начала");
         }
         if (start.isBefore(now)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Время начала не может быть в прошлом");
+            throw new RequestFieldException("plannedStartAt", "Время начала не может быть в прошлом");
         }
         if (car.getBookingMode() == BookingMode.request_to_book
                 && start.isBefore(now.plus(BookingRules.REQUEST_TO_BOOK_MIN_LEAD))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new RequestFieldException("plannedStartAt",
                     "Для заявки (Request to Book) начало аренды должно быть не ближе 6 часов от текущего момента");
         }
 
@@ -56,15 +57,24 @@ public class AvailabilityService {
         }
 
         // Раздел 9.1: расписание доступности по дням и часам; формат и правила — car.schedule.AvailabilitySchedule
-        boolean withinSchedule = AvailabilityScheduleParser.parseLenient(car.getAvailabilitySchedule())
-                .map(schedule -> schedule.covers(start, end, ZoneId.of(timezone)))
-                .orElse(true);
-        if (!withinSchedule) {
+        if (!withinSchedule(car, start, end)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Выбранное время вне расписания доступности машины");
         }
 
         if (bookingRepository.existsOverlapping(car.getId(), BLOCKING_STATUSES, start, end)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Выбранное время уже занято");
         }
+    }
+
+    public boolean canStartEarlier(Car car, Instant from, Instant plannedStart) {
+        return car.getStatus() == CarStatus.reserved
+                && withinSchedule(car, from, plannedStart)
+                && !bookingRepository.existsOverlapping(car.getId(), BLOCKING_STATUSES, from, plannedStart);
+    }
+
+    private boolean withinSchedule(Car car, Instant start, Instant end) {
+        return AvailabilityScheduleParser.parseLenient(car.getAvailabilitySchedule())
+                .map(schedule -> schedule.covers(start, end, ZoneId.of(timezone)))
+                .orElse(true);
     }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { errorMessage } from '@/api/errors'
+import { ApiError, errorMessage } from '@/api/errors'
 import { toast } from '@/shared/ui/toast'
 import { hub } from '@/shared/ws/stompHub'
 import { useSocketStatus } from '@/shared/ws/useSocketStatus'
@@ -36,7 +36,13 @@ function useTripMutation(fn: (id: string) => Promise<TripDetail>, successText: s
       qc.invalidateQueries({ queryKey: ['group-trips', 'list'] })
       toast.success(successText)
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e, id) => {
+      toast.error(errorMessage(e))
+      if (e instanceof ApiError && e.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['group-trips', 'detail', id] })
+        void qc.invalidateQueries({ queryKey: ['group-trips', 'list'] })
+      }
+    },
   })
 }
 

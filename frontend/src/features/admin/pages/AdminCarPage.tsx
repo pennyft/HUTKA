@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { PhotoGrid } from '@/features/bookings/components/PhotoGrid'
 import { BOOKING_MODE_LABEL, FUEL_LABEL, TRANSMISSION_LABEL } from '@/features/partner/labels'
@@ -35,6 +35,7 @@ const todayLocal = () => {
 export default function AdminCarPage() {
     const { carId = '' } = useParams()
     const navigate = useNavigate()
+    const carsList = { pathname: '/admin/cars', search: useLocation().search }
     const { data: c, isPending, isError, error, refetch } = useAdminCar(carId)
     const m = useCarModeration()
     const [mode, setMode] = useState<'reject' | 'hide' | 'delete' | null>(null)
@@ -54,7 +55,7 @@ export default function AdminCarPage() {
                                 Повторить
                             </Button>
                         )}
-                        <Link to="/admin/cars" className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
+                        <Link to={carsList} className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
                             Все машины
                         </Link>
                     </div>
@@ -70,7 +71,7 @@ export default function AdminCarPage() {
     return (
         <div className="mx-auto max-w-4xl space-y-5 px-4 pb-10 pt-6">
             <div>
-                <Link to="/admin/cars" className="text-sm text-muted underline hover:opacity-80">
+                <Link to={carsList} className="text-sm text-muted underline hover:opacity-80">
                     Все машины
                 </Link>
                 <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg">
@@ -150,14 +151,16 @@ export default function AdminCarPage() {
                 {hasDoubleHiding(c) && <p className="mb-3 text-sm text-muted">Машина скрыта и администратором, и по неявкам: чтобы она вернулась в каталог, снимите оба скрытия.</p>}
 
                 {mode === 'reject' ? (
-                    <ReasonForm label="Причина отказа (её увидит партнёр)" submitLabel="Отклонить заявку" loading={m.reject.isPending} onCancel={() => setMode(null)} onSubmit={(reason) => m.reject.mutate({ id: c.id, reason }, { onSuccess: () => setMode(null) })} />
+                    <ReasonForm label="Причина отказа (её увидит партнёр)"
+                        submitLabel="Отклонить заявку" loading={m.reject.isPending} onCancel={() => setMode(null)} onSubmit={(reason) => m.reject.mutate({ id: c.id, reason }, { onSuccess: () => setMode(null) })} />
                 ) : mode === 'hide' ? (
-                    <ReasonForm label="Причина скрытия" submitLabel="Скрыть из каталога" loading={m.hide.isPending} onCancel={() => setMode(null)} onSubmit={(reason) => m.hide.mutate({ id: c.id, reason }, { onSuccess: () => setMode(null) })} />
+                    <ReasonForm label="Причина скрытия"
+                        submitLabel="Скрыть из каталога" loading={m.hide.isPending} onCancel={() => setMode(null)} onSubmit={(reason) => m.hide.mutate({ id: c.id, reason }, { onSuccess: () => setMode(null) })} />
                 ) : mode === 'delete' ? (
                     <div className="rounded-2xl border border-line bg-surface-2 p-3">
                         <p className="text-sm text-fg">Удалить машину безвозвратно? Это возможно только если у неё нет завершённых поездок и активных броней.</p>
                         <div className="mt-2 grid grid-cols-2 gap-3">
-                            <Button variant="dark" loading={m.remove.isPending} onClick={() => m.remove.mutate(c.id, { onSuccess: () => navigate('/admin/cars', { replace: true }) })}>
+                            <Button variant="dark" loading={m.remove.isPending} onClick={() => m.remove.mutate(c.id, { onSuccess: () => navigate(carsList, { replace: true }) })}>
                                 Удалить
                             </Button>
                             <Button variant="outline" disabled={m.remove.isPending} onClick={() => setMode(null)}>

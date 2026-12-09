@@ -13,9 +13,10 @@ export function holderProblem(s: string): string | null {
   return /^[\p{L}][\p{L} .'-]*$/u.test(t) ? null : 'Допустимы буквы, пробел, точка, дефис и апостроф'
 }
 
-/** Пока вводят номер: группы по четыре цифры. Лишнее обрезаем до 19 цифр. */
+/** Форматируем корректные символы, чтобы ошибочный ввод можно было исправить. */
 export function formatCardInput(s: string): string {
-  const d = s.replace(/\D/g, '').slice(0, 19)
+  const d = cardDigits(s)
+  if (!/^\d*$/.test(d)) return s
   return d.replace(/(\d{4})(?=\d)/g, '$1 ')
 }
 

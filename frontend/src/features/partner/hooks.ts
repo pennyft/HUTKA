@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorMessage } from '@/api/errors'
 import { useAuthStore } from '@/features/auth/store'
 import type { BookingStatus } from '@/features/bookings/types'
@@ -87,6 +87,7 @@ export function usePartnerBookings(q: PartnerBookingsQuery, enabled = true) {
     queryKey: ['bookings', 'partner', q],
     queryFn: ({ signal }) => partnerApi.bookings(q, signal),
     enabled: !!token && enabled,
+    placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   })
 }

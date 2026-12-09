@@ -37,6 +37,9 @@ export function useSubmitPdd() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: pddApi.submit,
-    onSettled: () => qc.invalidateQueries({ queryKey: ['pdd'] }),
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['pdd'] }),
+      qc.invalidateQueries({ queryKey: ['home', 'pdd'] }),
+    ]),
   })
 }

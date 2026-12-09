@@ -32,5 +32,12 @@ public record BookingResponse(
         Instant confirmedAt,
         String declineReason,
         Instant createdAt,
-        String renterName
+        String renterName,
+        String carName,
+        String pickupAddress,
+        String returnAddress,
+        Instant startAvailableAt,
+        boolean carUnavailableForStart,
+        Instant pickupIssueReportedAt,
+        Instant pickupReadyAt
 ) {}

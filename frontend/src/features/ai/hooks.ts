@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router'
 import { errorMessage } from '@/api/errors'
+import { SUPPORT_LIST_QUERY_KEY } from '@/features/support/logic'
 import { toast } from '@/shared/ui/toast'
-import { aiApi } from './api'
+import { aiApi, type AiChatBody } from './api'
 import { MESSAGE_MAX, buildHistory, cabinetFor, entryId, pageContext } from './logic'
 import { useAiStore } from './store'
 import type { AiCabinet, AiTicketDraft, ChatEntry } from './types'
@@ -14,33 +15,36 @@ import type { AiCabinet, AiTicketDraft, ChatEntry } from './types'
  */
 export function useAiSend() {
   const { pathname } = useLocation()
+  const qc = useQueryClient()
   const mutation = useMutation({
-    mutationFn: (v: { message: string; history: ReturnType<typeof buildHistory> }) =>
-      aiApi.chat({ message: v.message, page: pageContext(pathname), cabinet: cabinetFor(pathname), history: v.history }),
+    mutationFn: (body: AiChatBody) => aiApi.chat(body),
   })
 
   async function send(raw: string) {
     const message = raw.trim().slice(0, MESSAGE_MAX)
     if (!message || mutation.isPending) return
     const { add, entries } = useAiStore.getState()
+    const cabinet = cabinetFor(pathname)
     // история фиксируется ДО добавления нового вопроса: бэк получает вопрос отдельным полем, а не дважды
     const history = buildHistory(entries)
-    const promise = mutation.mutateAsync({ message, history })
-    add({ id: entryId(), role: 'user', text: message })
+    const promise = mutation.mutateAsync({ message, page: pageContext(pathname), cabinet, history })
+    add({ id: entryId(), role: 'user', text: message, cabinet })
     try {
       const res = await promise
       add({
         id: entryId(),
         role: 'assistant',
         text: res.reply,
+        cabinet,
         status: res.status,
         cars: res.cars?.length ? res.cars : undefined,
         createdTicket: res.createdTicket ?? undefined,
         ticketDraft: res.ticketDraft ?? undefined,
         emergency: res.emergency,
       })
+      if (res.createdTicket) void qc.invalidateQueries({ queryKey: SUPPORT_LIST_QUERY_KEY })
     } catch (e) {
-      add({ id: entryId(), role: 'assistant', text: `Не удалось получить ответ. ${errorMessage(e)}`, failed: true, retryText: message })
+      add({ id: entryId(), role: 'assistant', text: `Не удалось получить ответ. ${errorMessage(e)}`, cabinet, failed: true, retryText: message })
     }
   }
 
@@ -64,7 +68,7 @@ export function useSendTicketDraft(entryIdValue: string, cabinet: AiCabinet) {
     mutationFn: (draft: AiTicketDraft) => aiApi.createTicket(draft, cabinet),
     onSuccess: (ticket) => {
       useAiStore.getState().update(entryIdValue, { ticketSentId: ticket.id })
-      qc.invalidateQueries({ queryKey: ['tickets'] })
+      void qc.invalidateQueries({ queryKey: SUPPORT_LIST_QUERY_KEY })
       toast.success('Обращение отправлено.')
     },
     onError: (e) => toast.error(errorMessage(e)),

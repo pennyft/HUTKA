@@ -1,8 +1,13 @@
+export function isCalendarDate(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || iso.startsWith('0000')) return false
+  const date = new Date(`${iso}T00:00:00Z`)
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso
+}
+
 /** Полных лет на дату now по дате рождения в формате YYYY-MM-DD. Некорректная дата даёт 0. */
 export function getAge(birthIso: string, now: Date = new Date()): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthIso)
-  if (!m) return 0
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  if (!isCalendarDate(birthIso)) return 0
+  const [y, mo, d] = birthIso.split('-').map(Number)
   let age = now.getFullYear() - y
   const before = now.getMonth() + 1 < mo || (now.getMonth() + 1 === mo && now.getDate() < d)
   if (before) age--

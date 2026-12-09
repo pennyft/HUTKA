@@ -8,6 +8,8 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 public record LicenseRequest(
-        @NotBlank @Size(max = 32) String licenseNumber,
-        @NotNull @PastOrPresent LocalDate licenseIssueDate
+        @NotBlank(message = "Введите номер водительского удостоверения")
+        @Size(max = 32, message = "Номер удостоверения не длиннее 32 символов") String licenseNumber,
+        @NotNull(message = "Укажите дату выдачи")
+        @PastOrPresent(message = "Дата выдачи не может быть в будущем") LocalDate licenseIssueDate
 ) {}

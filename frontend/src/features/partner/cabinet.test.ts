@@ -51,6 +51,7 @@ const car = (over: Partial<PartnerCar> = {}): PartnerCar => ({
   noShowStrikes: 0,
   ratingAvg: null,
   monthIncome: null,
+  incomeIncludesSimulated: false,
   description: null,
   availabilitySchedule: null,
   serviceHistory: null,
@@ -177,10 +178,10 @@ describe('реквизиты и выплаты', () => {
     expect(cardProblem('4111 1111 1111 111a')).toMatch(/16/)
     expect(cardProblem('1'.repeat(20))).toMatch(/19/)
   })
-  it('ввод номера группируется по четыре цифры и обрезается до 19', () => {
+  it('ввод номера группируется по четыре цифры без потери ошибочных данных', () => {
     expect(formatCardInput('4111111111111111')).toBe('4111 1111 1111 1111')
-    expect(formatCardInput('4111-1111 abc 11')).toBe('4111 1111 11')
-    expect(formatCardInput('1'.repeat(25)).replace(/ /g, '')).toHaveLength(19)
+    expect(formatCardInput('4111-1111 abc 11')).toBe('4111-1111 abc 11')
+    expect(cardProblem(formatCardInput('1'.repeat(25)))).toMatch(/19/)
   })
   it('имя держателя', () => {
     expect(holderProblem('IVAN PETROV')).toBeNull()

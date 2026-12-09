@@ -10,6 +10,8 @@ public final class PddRules {
 
     public static final int QUESTIONS_PER_ATTEMPT = 10;
 
+    public static final int MIN_VARIANTS = 2;
+    public static final int MAX_VARIANTS = 10;
 
     public static final int MAX_ERRORS = 1;
 

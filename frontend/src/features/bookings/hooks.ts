@@ -2,6 +2,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { carsApi } from '@/features/cars/api'
 import type { Car } from '@/shared/types/car'
 import { bookingsApi } from './api'
+import { EARLY_START_MS } from './status'
 
 /** Все брони арендатора (одним запросом, без страниц). Подстраховка к WebSocket: раз в минуту перечитываем. */
 export function useMyBookings() {
@@ -19,7 +20,9 @@ export function useBooking(id: string) {
     queryFn: ({ signal }) => bookingsApi.get(id, signal),
     enabled: !!id,
     refetchInterval: (q) => {
-      const status = q.state.data?.status
+      const booking = q.state.data
+      const status = booking?.status
+      if (status === 'pending' && booking?.confirmedAt && Date.parse(booking.plannedStartAt) - Date.now() <= EARLY_START_MS) return 10_000
       return status === 'pending' || status === 'active' ? 30_000 : false
     },
   })

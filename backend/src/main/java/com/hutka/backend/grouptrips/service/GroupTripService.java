@@ -1,5 +1,6 @@
 package com.hutka.backend.grouptrips.service;
 
+import com.hutka.backend.config.RequestFieldException;
 import com.hutka.backend.auth.User;
 import com.hutka.backend.auth.UserRepository;
 import com.hutka.backend.auth.enums.VerificationStatus;
@@ -73,9 +74,13 @@ public class GroupTripService {
         try {
             route = GroupTripRules.normalize(request.route(), GroupTripRules.ROUTE_MAX, "Маршрут");
             GroupTripRules.validateMaxParticipants(request.maxParticipants());
-            GroupTripRules.validateDate(request.date(), today);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        try {
+            GroupTripRules.validateDate(request.date(), today);
+        } catch (IllegalArgumentException e) {
+            throw new RequestFieldException("date", e.getMessage());
         }
         Instant now = Instant.now();
         GroupTrip trip = trips.save(GroupTrip.builder()

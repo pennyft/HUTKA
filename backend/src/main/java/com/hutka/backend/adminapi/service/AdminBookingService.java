@@ -120,7 +120,7 @@ public class AdminBookingService {
                 b.getDiscountAmount(), b.getOverdueHours(), b.getDeclineReason(), b.getConfirmedAt(),
                 b.getEscalatedAt(), b.getAgreementSentAt(), b.getAgreementPdfUrl() != null, b.getCreatedAt(),
                 payment == null ? null : new PaymentInfo(payment.getStatus(), payment.getAmount(),
-                        payment.getCommissionAmount(), payment.getPartnerAmount(), payment.getCurrency()),
+                        payment.getCommissionAmount(), payment.getPartnerAmount(), payment.getCurrency(), payment.isSimulated()),
                 dispute == null ? null : new DisputeInfo(dispute.getId(), dispute.getStatus(), dispute.getDecision(),
                         dispute.getDamageAmount(), dispute.getCreatedAt(), dispute.getResolvedAt()),
                 timeline(b, payment, dispute));

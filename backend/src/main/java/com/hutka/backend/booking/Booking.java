@@ -48,6 +48,18 @@ public class Booking {
     @Column(name = "actual_end_at")
     private Instant actualEndAt;
 
+    @Column(name = "pickup_address", length = 255)
+    private String pickupAddress;
+
+    @Column(name = "return_address", length = 255)
+    private String returnAddress;
+
+    @Column(name = "pickup_issue_reported_at")
+    private Instant pickupIssueReportedAt;
+
+    @Column(name = "pickup_ready_at")
+    private Instant pickupReadyAt;
+
     // Фото грузятся пачками (@BatchSize), DTO собираются внутри транзакции сервиса — open-in-view выключен
     @ElementCollection
     @CollectionTable(name = "booking_photos_before", joinColumns = @JoinColumn(name = "booking_id"))

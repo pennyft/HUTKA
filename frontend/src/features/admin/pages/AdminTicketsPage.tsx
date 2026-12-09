@@ -11,6 +11,7 @@ import { ADMIN_PAGE_SIZE } from '../api'
 import { Pager } from '../components/Pager'
 import { Pill } from '../components/Pills'
 import { useAdminTickets, useTicketStats } from '../tickets/hooks'
+import { useAdminPageCorrection } from '../hooks'
 import { AUDIENCE_LABEL, AUDIENCES, durationText, parseTicketFilters, ticketFiltersToParams, ticketFiltersToQuery, waitingText } from '../tickets/logic'
 import type { TicketFilters } from '../tickets/types'
 
@@ -33,6 +34,7 @@ export default function AdminTicketsPage() {
   const now = useNow(60_000)
   const stats = useTicketStats()
   const list = useAdminTickets(ticketFiltersToQuery(f))
+  useAdminPageCorrection(f.page, list.data?.total, list.isPlaceholderData)
   const items = list.data?.items ?? []
   const update = (patch: Partial<TicketFilters>) => setSp(ticketFiltersToParams({ ...f, page: 0, ...patch }), { replace: true })
 
@@ -95,7 +97,7 @@ export default function AdminTicketsPage() {
             <Skeleton key={i} className="h-20 rounded-3xl" />
           ))}
         </div>
-      ) : list.isError ? (
+      ) : list.isError && !list.data ? (
         <div className="rounded-3xl border border-line bg-surface p-8">
           <h2 className="text-lg font-bold text-fg">Не удалось загрузить обращения</h2>
           <p className="mt-1 text-sm text-muted">{errorMessage(list.error)}</p>
@@ -117,7 +119,7 @@ export default function AdminTicketsPage() {
               const waiting = waitingText(t.awaitingAdminSince, now)
               return (
                 <li key={t.id}>
-                  <Link to={`/admin/tickets/${t.id}`} className="block rounded-3xl border border-line bg-surface p-4 transition-colors hover:bg-surface-2">
+                  <Link to={{ pathname: `/admin/tickets/${t.id}`, search: sp.toString() }} className="block rounded-3xl border border-line bg-surface p-4 transition-colors hover:bg-surface-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <p className="min-w-0 break-words font-semibold text-fg">{t.subject}</p>
                       <span className="flex flex-wrap gap-1.5">

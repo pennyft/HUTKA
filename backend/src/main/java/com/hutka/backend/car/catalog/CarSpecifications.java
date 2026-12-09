@@ -1,5 +1,6 @@
 package com.hutka.backend.car.catalog;
 
+import com.hutka.backend.auth.User;
 import com.hutka.backend.car.Car;
 import com.hutka.backend.car.enums.ModerationStatus;
 import jakarta.persistence.criteria.Expression;
@@ -10,18 +11,28 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /** Раздел 4.1: условия выборки каталога. Базовое условие — машина одобрена и не скрыта (как и раньше в CarService.findCatalog). */
 public final class CarSpecifications {
 
     private CarSpecifications() {}
 
+    public static Specification<Car> publiclyVisible() {
+        return (root, query, cb) -> {
+            var partner = query.subquery(UUID.class);
+            var user = partner.from(User.class);
+            partner.select(user.get("id")).where(
+                    cb.equal(user.get("id"), root.get("partnerId")), cb.isFalse(user.get("blocked")));
+            return cb.and(cb.equal(root.get("moderationStatus"), ModerationStatus.approved),
+                    cb.isFalse(root.get("hidden")), cb.exists(partner));
+        };
+    }
+
     /** @param requireCoordinates true — только машины с координатами (для карты, раздел 4.2) */
     public static Specification<Car> catalog(CarCatalogFilter filter, boolean requireCoordinates) {
-        return (root, query, cb) -> {
+        Specification<Car> matchFilters = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("moderationStatus"), ModerationStatus.approved));
-            predicates.add(cb.isFalse(root.<Boolean>get("hidden")));
             if (requireCoordinates) {
                 predicates.add(cb.isNotNull(root.get("latitude")));
                 predicates.add(cb.isNotNull(root.get("longitude")));
@@ -56,5 +67,6 @@ public final class CarSpecifications {
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+        return publiclyVisible().and(matchFilters);
     }
 }

@@ -49,7 +49,10 @@ export function PartnerCarCard({ car }: { car: PartnerCar }) {
             <Star className="size-4" aria-hidden />
             {car.ratingAvg !== null ? car.ratingAvg.toFixed(1).replace('.', ',') : 'нет оценок'}
           </span>
-          <span>Доход за месяц: {car.monthIncome !== null ? formatMoney(car.monthIncome) : '—'}</span>
+          <span>
+            Доход за месяц: {car.monthIncome !== null ? formatMoney(car.monthIncome) : '—'}
+            {car.incomeIncludesSimulated && ' · включает тестовые операции'}
+          </span>
         </p>
 
         {confirmDelete ? (

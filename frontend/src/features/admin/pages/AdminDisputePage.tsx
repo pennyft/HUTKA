@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { PhotoGrid } from '@/features/bookings/components/PhotoGrid'
 import { formatPeriod } from '@/features/bookings/period'
@@ -10,6 +10,9 @@ import { Skeleton } from '@/shared/ui/Skeleton'
 import { BOOKING_STATUS_LABEL } from '../bookings/logic'
 import type { DisputeDecision } from '../bookings/types'
 import { Pill } from '../components/Pills'
+import { DisputeActionsLog } from '../disputes/components/DisputeActionsLog'
+import { DisputeBlockSection } from '../disputes/components/DisputeBlockSection'
+import { DisputeMoneySection } from '../disputes/components/DisputeMoneySection'
 import { useAdminDispute, useResolveDispute } from '../disputes/hooks'
 import { buildResolveBody, DECISION_LABEL, disputeEventLabel, resolveProblem } from '../disputes/logic'
 
@@ -26,11 +29,13 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
  * AD11. Спор: стороны, машина, фото до и после, цены и хронология. Администратор выбирает, в чью пользу решение, и указывает признанную
  * сумму ущерба (при решении в пользу партнёра сумма обязательна, 0,00 допустимо). Решение необратимо, поэтому перед отправкой
  * показывается подтверждение. После решения машина возвращается в оборот при любом исходе, обе стороны получают dispute_resolved,
- * статус брони не меняется. POST /admin/disputes/{id}/resolve.
+ * статус брони не меняется. POST /admin/disputes/{id}/resolve. При решении в пользу партнёра с суммой больше нуля ущерб списывается с арендатора.
+ * Ниже решения: деньги по брони (повтор платежа, возврат арендатору), блокировка сторон и журнал действий администраторов.
  */
 export default function AdminDisputePage() {
     const { disputeId = '' } = useParams()
-    const { data: d, isPending, isError, error, refetch } = useAdminDispute(disputeId)
+    const disputesList = { pathname: '/admin/disputes', search: useLocation().search }
+    const { data: d, isPending, error, refetch } = useAdminDispute(disputeId)
     const resolve = useResolveDispute(disputeId)
     const [decision, setDecision] = useState<DisputeDecision | ''>('')
     const [amount, setAmount] = useState('')
@@ -38,7 +43,7 @@ export default function AdminDisputePage() {
     const [confirming, setConfirming] = useState(false)
 
     if (isPending) return <div className="mx-auto max-w-4xl space-y-3 px-4 pt-6"><Skeleton className="h-10 w-1/2" aria-hidden /><Skeleton className="h-80 rounded-3xl" aria-hidden /></div>
-    if (isError) {
+    if (!d) {
         const notFound = error instanceof ApiError && error.status === 404
         return (
             <div className="mx-auto max-w-4xl px-4 pb-10 pt-6">
@@ -51,7 +56,7 @@ export default function AdminDisputePage() {
                                 Повторить
                             </Button>
                         )}
-                        <Link to="/admin/disputes" className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
+                        <Link to={disputesList} className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
                             Все споры
                         </Link>
                     </div>
@@ -71,7 +76,7 @@ export default function AdminDisputePage() {
     return (
         <div className="mx-auto max-w-4xl space-y-5 px-4 pb-10 pt-6">
             <div>
-                <Link to="/admin/disputes" className="text-sm text-muted underline hover:opacity-80">
+                <Link to={disputesList} className="text-sm text-muted underline hover:opacity-80">
                     Все споры
                 </Link>
                 <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg">
@@ -90,9 +95,15 @@ export default function AdminDisputePage() {
                 <section className="rounded-3xl border border-line bg-surface p-5">
                     <h2 className="mb-1 font-bold text-fg">Стороны и машина</h2>
                     <dl className="divide-y divide-line">
-                        <Row label="Арендатор" value={<Link to={`/admin/users/${d.renter.id}`} className="underline hover:opacity-80">{d.renter.name ?? 'профиль'}</Link>} />
+                        <Row label="Арендатор" value={<>
+                            <Link to={`/admin/users/${d.renter.id}`} className="underline hover:opacity-80">{d.renter.name ?? 'профиль'}</Link>
+                            {d.renter.blocked && <span className="ml-2 align-middle"><Pill warn>Заблокирован</Pill></span>}
+                        </>} />
                         <Row label="Контакты" value={[d.renter.email, d.renter.phone].filter(Boolean).join(', ') || '—'} />
-                        <Row label="Партнёр" value={<Link to={`/admin/users/${d.partner.id}`} className="underline hover:opacity-80">{d.partner.name ?? 'профиль'}</Link>} />
+                        <Row label="Партнёр" value={<>
+                            <Link to={`/admin/users/${d.partner.id}`} className="underline hover:opacity-80">{d.partner.name ?? 'профиль'}</Link>
+                            {d.partner.blocked && <span className="ml-2 align-middle"><Pill warn>Заблокирован</Pill></span>}
+                        </>} />
                         <Row label="Контакты" value={[d.partner.email, d.partner.phone].filter(Boolean).join(', ') || '—'} />
                         <Row label="Машина" value={<Link to={`/admin/cars/${d.car.id}`} className="underline hover:opacity-80">{d.car.plateNumber}</Link>} />
                     </dl>
@@ -144,7 +155,7 @@ export default function AdminDisputePage() {
                     <div className="rounded-2xl border border-line bg-surface-2 p-3">
                         <p className="text-sm text-fg">
                             Принять решение <span className="font-semibold">{DECISION_LABEL[decision].toLowerCase()}</span>
-                            {decision === 'partner_favor' && <>, признанный ущерб {formatMoney(Number(amount.replace(',', '.')))}</>}? Решение нельзя изменить. Обе стороны получат уведомление, машина вернётся в оборот.
+                            {decision === 'partner_favor' && <>, признанный ущерб {formatMoney(Number(amount.replace(',', '.')))}</>}? Решение нельзя изменить. Обе стороны получат уведомление, машина вернётся в оборот.{decision === 'partner_favor' && Number(amount.replace(',', '.')) > 0 && ' Ущерб будет списан с арендатора.'}
                         </p>
                         <div className="mt-2 grid grid-cols-2 gap-3">
                             <Button variant="dark" loading={resolve.isPending} onClick={() => resolve.mutate(buildResolveBody(decision, amount), { onError: () => setConfirming(false) })}>
@@ -171,7 +182,7 @@ export default function AdminDisputePage() {
                             </div>
                         </fieldset>
                         {decision === 'partner_favor' && (
-                            <TextField label="Признанный ущерб, BYN" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setProblem(null) }} hint="0,00 допустимо; не больше двух знаков после запятой" />
+                            <TextField label="Признанный ущерб, BYN" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setProblem(null) }} hint="Допустим 0,00. Не больше двух знаков после запятой." placeholder="25,50" />
                         )}
                         {problem && <p role="alert" className="rounded-xl border border-danger/40 bg-surface-2 p-3 text-sm text-fg">{problem}</p>}
                         {resolve.isError && <p role="alert" className="rounded-xl border border-danger/40 bg-surface-2 p-3 text-sm text-fg">{errorMessage(resolve.error)}</p>}
@@ -181,6 +192,10 @@ export default function AdminDisputePage() {
                     </div>
                 )}
             </section>
+
+            {(d.payments.length > 0 || !open) && <DisputeMoneySection d={d} />}
+            <DisputeBlockSection d={d} />
+            <DisputeActionsLog d={d} />
         </div>
     )
 }

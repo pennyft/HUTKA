@@ -11,7 +11,7 @@ export function Composer({ ticketId }: { ticketId: string }) {
 
   function submit() {
     if (!trimmed || send.isPending) return
-    send.mutate(trimmed, { onSuccess: () => setText('') })
+    send.mutate(trimmed, { onSuccess: () => setText((current) => current === text ? '' : current) })
   }
 
   return (
@@ -24,10 +24,10 @@ export function Composer({ ticketId }: { ticketId: string }) {
         value={text}
         maxLength={TEXT_MAX}
         rows={3}
-        placeholder="Напишите сообщение"
+        placeholder="Сообщение"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
             e.preventDefault()
             submit()
           }

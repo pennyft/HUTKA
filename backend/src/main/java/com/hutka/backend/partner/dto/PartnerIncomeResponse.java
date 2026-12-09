@@ -18,5 +18,5 @@ public record PartnerIncomeResponse(
         List<Trip> trips) {
 
     public record Trip(UUID bookingId, UUID carId, String car, Instant finishedAt, BigDecimal chargedAmount,
-                       BigDecimal commissionAmount, BigDecimal partnerAmount) {}
+                       BigDecimal commissionAmount, BigDecimal partnerAmount, boolean includesSimulated) {}
 }

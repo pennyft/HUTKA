@@ -9,6 +9,7 @@ import { TextField } from '@/shared/ui/fields'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { ADMIN_PAGE_SIZE } from '../api'
 import { useAdminBookings } from '../bookings/hooks'
+import { useAdminPageCorrection } from '../hooks'
 import { BOOKING_STATUS_LABEL, bookingFiltersToParams, bookingFiltersToQuery, parseBookingFilters, shortId } from '../bookings/logic'
 import type { BookingFilters } from '../bookings/types'
 import { Pager } from '../components/Pager'
@@ -23,6 +24,7 @@ export default function AdminBookingsPage() {
     const [sp, setSp] = useSearchParams()
     const f = parseBookingFilters(sp)
     const list = useAdminBookings(bookingFiltersToQuery(f))
+    useAdminPageCorrection(f.page, list.data?.total, list.isPlaceholderData)
     const items = list.data?.items ?? []
     const update = (patch: Partial<BookingFilters>) => setSp(bookingFiltersToParams({ ...f, page: 0, ...patch }), { replace: true })
     const idChips = (
@@ -73,7 +75,7 @@ export default function AdminBookingsPage() {
                             <Skeleton key={i} className="h-14 rounded-2xl" />
                         ))}
                     </div>
-                ) : list.isError ? (
+                ) : list.isError && !list.data ? (
                     <div className="rounded-3xl border border-line bg-surface p-8">
                         <h2 className="text-lg font-bold text-fg">Не удалось загрузить брони</h2>
                         <p className="mt-1 text-sm text-muted">{errorMessage(list.error)}</p>
@@ -104,7 +106,7 @@ export default function AdminBookingsPage() {
                                 {items.map((b) => (
                                     <tr key={b.id} className="transition-colors hover:bg-surface-2">
                                         <td className="px-4 py-3">
-                                            <Link to={`/admin/bookings/${b.id}`} className="font-mono text-xs font-semibold text-fg hover:underline">
+                                            <Link to={{ pathname: `/admin/bookings/${b.id}`, search: sp.toString() }} className="font-mono text-xs font-semibold text-fg hover:underline">
                                                 {shortId(b.id)}
                                             </Link>
                                         </td>

@@ -27,15 +27,18 @@ export function PhaseInfo({ booking, now }: { booking: Booking; now: Date }) {
     }
     case 'confirmed': {
       title = 'Бронь подтверждена'
-      const start = new Date(booking.plannedStartAt).getTime()
+      const start = booking.startAvailableAt ?? booking.plannedStartAt
       const deadline = noShowDeadline(booking)
-      if (now.getTime() < start) {
-        lines.push({ text: `Начать поездку можно с ${formatMoment(booking.plannedStartAt)}.` })
-      } else if (now <= deadline) {
+      if (now.getTime() < Date.parse(start)) {
+        lines.push({ text: `Начать поездку можно с ${formatMoment(start)}.` })
+      } else if (now < deadline && booking.carUnavailableForStart) {
+        lines.push({ text: 'Машина пока недоступна для старта. Если её нет по адресу выдачи, сообщите в поддержку.', warn: true })
+      } else if (now < deadline) {
         lines.push({ text: `Можно начинать поездку. Если не начать до ${formatMoment(deadline.toISOString())}, бронь отменится автоматически.` })
       } else {
         lines.push({ text: 'Время начала поездки вышло, бронь будет отменена автоматически.', warn: true })
       }
+      if (booking.pickupReadyAt && now < deadline) lines.push({ text: 'Партнёр подтвердил, что машина готова к выдаче.' })
       break
     }
     case 'active': {
@@ -65,7 +68,7 @@ export function PhaseInfo({ booking, now }: { booking: Booking; now: Date }) {
       break
     case 'cancelled':
       title = 'Бронь отменена'
-      if (booking.declineReason) lines.push({ text: `Причина отказа партнёра: ${booking.declineReason}` })
+      if (booking.declineReason) lines.push({ text: booking.declineReason })
       break
   }
 

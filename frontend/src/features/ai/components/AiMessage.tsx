@@ -4,11 +4,10 @@ import { CarPhoto } from '@/features/cars/components/CarPhoto'
 import { formatPrice, formatRating } from '@/features/cars/format'
 import { useSendTicketDraft } from '../hooks'
 import { ticketPath } from '../logic'
-import type { AiCabinet, AiCar, ChatEntry } from '../types'
+import type { AiCar, ChatEntry } from '../types'
 
 interface Props {
   entry: ChatEntry
-  cabinet: AiCabinet
   onRetry: (entry: ChatEntry) => void
   /** Переход по ссылке из сообщения: на телефоне панель после него закрывается */
   onNavigate: () => void
@@ -17,7 +16,7 @@ interface Props {
 const linkClass = 'font-medium text-fg underline hover:opacity-80'
 
 /** Реплика чата: пузырь с текстом, а у ответов помощника ещё машины, созданное или предложенное обращение и предупреждение. */
-export function AiMessage({ entry, cabinet, onRetry, onNavigate }: Props) {
+export function AiMessage({ entry, onRetry, onNavigate }: Props) {
   if (entry.role === 'user') {
     return (
       <div className="flex justify-end">
@@ -62,13 +61,13 @@ export function AiMessage({ entry, cabinet, onRetry, onNavigate }: Props) {
       {entry.createdTicket && (
         <div className="max-w-[92%] rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-sm text-fg">
           <p className="font-semibold">Обращение создано{entry.createdTicket.priority === 'urgent' ? ' (срочное)' : ''}</p>
-          <Link to={ticketPath(cabinet, entry.createdTicket.id)} onClick={onNavigate} className={linkClass}>
+          <Link to={ticketPath(entry.cabinet, entry.createdTicket.id)} onClick={onNavigate} className={linkClass}>
             Открыть обращение
           </Link>
         </div>
       )}
 
-      {entry.ticketDraft && <TicketDraftCard entry={entry} cabinet={cabinet} onNavigate={onNavigate} />}
+      {entry.ticketDraft && <TicketDraftCard entry={entry} onNavigate={onNavigate} />}
     </div>
   )
 }
@@ -96,8 +95,8 @@ function CarSuggestion({ car, onNavigate }: { car: AiCar; onNavigate: () => void
 }
 
 /** Предложение обращения (при сбое помощника или по его совету): кнопка превращает черновик в настоящее обращение. */
-function TicketDraftCard({ entry, cabinet, onNavigate }: { entry: ChatEntry; cabinet: AiCabinet; onNavigate: () => void }) {
-  const send = useSendTicketDraft(entry.id, cabinet)
+function TicketDraftCard({ entry, onNavigate }: { entry: ChatEntry; onNavigate: () => void }) {
+  const send = useSendTicketDraft(entry.id, entry.cabinet)
   const draft = entry.ticketDraft
   if (!draft) return null
 
@@ -111,7 +110,7 @@ function TicketDraftCard({ entry, cabinet, onNavigate }: { entry: ChatEntry; cab
       {entry.ticketSentId ? (
         <p className="mt-2">
           Отправлено.{' '}
-          <Link to={ticketPath(cabinet, entry.ticketSentId)} onClick={onNavigate} className={linkClass}>
+          <Link to={ticketPath(entry.cabinet, entry.ticketSentId)} onClick={onNavigate} className={linkClass}>
             Открыть обращение
           </Link>
         </p>

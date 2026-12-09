@@ -32,9 +32,9 @@ public record DashboardResponse(
 
     public record Bookings(long total, Map<String, Long> byStatus, long createdInPeriod) {}
 
-    /** Успешные списания за период (платформа получает commission). */
-    public record Finance(BigDecimal totalCharged, BigDecimal platformCommission, BigDecimal partnerEarnings,
-                          long paymentsCount) {}
+    /** Успешные списания и возвраты за период. Комиссия и доход учитывают возвраты. */
+    public record Finance(BigDecimal totalCharged, BigDecimal totalRefunded, BigDecimal platformCommission,
+                          BigDecimal partnerEarnings, long paymentsCount, boolean includesSimulated) {}
 
     /** Очереди, которые ждут администратора. */
     public record Queues(long licenseRequests, long carModeration, long openDisputes, long openTickets,

@@ -12,7 +12,7 @@ interface NotificationItem {
 
 export const profileApi = {
   /** PATCH /users/me: бэк требует хотя бы одно поле; email и дату рождения изменить нельзя. */
-  updateMe: (body: { firstName: string; lastName: string; phone: string }) =>
+  updateMe: (body: { firstName?: string; lastName?: string; phone?: string }) =>
     http.request<User>('/users/me', { method: 'PATCH', body }),
 
   /** POST /auth/license (200 без тела). После успеха статус становится pending. */

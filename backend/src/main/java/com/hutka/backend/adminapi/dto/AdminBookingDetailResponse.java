@@ -45,7 +45,7 @@ public record AdminBookingDetailResponse(
         List<TimelineEvent> timeline) {
 
     public record PaymentInfo(PaymentStatus status, BigDecimal amount, BigDecimal commissionAmount,
-                              BigDecimal partnerAmount, String currency) {}
+                              BigDecimal partnerAmount, String currency, boolean simulated) {}
 
     public record DisputeInfo(UUID id, DisputeStatus status, DisputeDecision decision, BigDecimal damageAmount,
                               Instant createdAt, Instant resolvedAt) {}

@@ -42,6 +42,14 @@ public class FakePaymentGateway implements PaymentGateway {
     }
 
     @Override
+    public GatewayResult refund(RefundRequest request) {
+        if (failing) {
+            return GatewayResult.failure("Имитация отказа при возврате (app.payments.fake.mode=fail)");
+        }
+        return GatewayResult.success("fake-refund-" + request.paymentId());
+    }
+
+    @Override
     public GatewayResult payout(PayoutRequest request) {
         if (failing) {
             return GatewayResult.failure("Имитация отказа при выплате (app.payments.fake.mode=fail)");

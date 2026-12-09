@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorMessage } from '@/api/errors'
 import { bookingsApi } from '@/features/bookings/api'
 import { BookingStatusBadge } from '@/features/bookings/components/BookingStatusBadge'
@@ -8,6 +8,9 @@ import { PhotoGrid } from '@/features/bookings/components/PhotoGrid'
 import { RatingForm } from '@/features/bookings/components/RatingForm'
 import { useBooking } from '@/features/bookings/hooks'
 import { formatMoment, formatPeriod } from '@/features/bookings/period'
+import { canStartNow, inPickupWindow } from '@/features/bookings/status'
+import { tripApi } from '@/features/bookings/trip/api'
+import { useNow } from '@/features/bookings/useNow'
 import { formatMoney } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -22,14 +25,26 @@ import { usePartnerCars } from '../hooks'
  */
 export default function PartnerBookingPage() {
     const { bookingId = '' } = useParams()
+    const listSearch: unknown = useLocation().state?.listSearch
+    const listLink = { pathname: '/partner/bookings', search: typeof listSearch === 'string' ? listSearch : undefined }
     const navigate = useNavigate()
+    const qc = useQueryClient()
+    const now = useNow()
     const { data: b, isPending, isError, error, refetch } = useBooking(bookingId)
     const cars = usePartnerCars()
     const pending = useQuery({ queryKey: ['ratings', 'pending'], queryFn: ({ signal }) => bookingsApi.pendingRatings(signal) })
     const [downloading, setDownloading] = useState(false)
+    const ready = useMutation({
+        mutationFn: () => tripApi.markPickupReady(bookingId),
+        onSuccess: (booking) => {
+            qc.setQueryData(['bookings', 'detail', bookingId], booking)
+            toast.success('Готовность машины подтверждена.')
+        },
+        onError: (e) => toast.error(errorMessage(e)),
+    })
 
     if (isPending) return <div className="mx-auto max-w-2xl px-4 pt-6"><Skeleton className="h-96 rounded-3xl" aria-hidden /></div>
-    if (isError) {
+    if (!b || (isError && error instanceof ApiError && (error.status === 403 || error.status === 404))) {
         const notFound = error instanceof ApiError && (error.status === 404 || error.status === 403)
         return (
             <div className="mx-auto max-w-2xl px-4 pb-10 pt-6">
@@ -42,7 +57,7 @@ export default function PartnerBookingPage() {
                                 Повторить
                             </Button>
                         )}
-                        <Link to="/partner/bookings" className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
+                        <Link to={listLink} className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
                             Все брони
                         </Link>
                     </div>
@@ -52,7 +67,7 @@ export default function PartnerBookingPage() {
     }
 
     const car = cars.data?.find((c) => c.id === b.carId)
-    const carName = car ? `${car.make} ${car.model}` : 'Автомобиль'
+    const carName = b.carName ?? (car ? `${car.make} ${car.model}` : 'Автомобиль')
     const finished = b.status === 'finished'
     const toRate = (pending.data ?? []).filter((p) => p.bookingId === b.id && p.target === 'user')
     const overdue = (b.overdueHours ?? 0) > 0
@@ -79,7 +94,7 @@ export default function PartnerBookingPage() {
     return (
         <div className="mx-auto max-w-2xl space-y-5 px-4 pb-10 pt-6">
             <div>
-                <Link to="/partner/bookings" className="text-sm text-muted underline hover:opacity-80">
+                <Link to={listLink} className="text-sm text-muted underline hover:opacity-80">
                     Все брони
                 </Link>
                 <div className="mt-2 flex items-start justify-between gap-3">
@@ -91,8 +106,23 @@ export default function PartnerBookingPage() {
 
             {awaitingResponse(b) && (
                 <ul>
-                    <BookingRow booking={b} carName={carName} now={new Date()} />
+                    <BookingRow booking={b} carName={carName} now={now} />
                 </ul>
+            )}
+
+            {(b.pickupAddress || b.returnAddress || inPickupWindow(b, now) || b.pickupIssueReportedAt) && (
+                <section className="space-y-3 rounded-3xl border border-line bg-surface p-5 text-sm">
+                    {b.pickupAddress && <p>Адрес выдачи: {b.pickupAddress}</p>}
+                    {b.returnAddress && <p>Адрес стоянки после поездки: {b.returnAddress}</p>}
+                    {b.pickupIssueReportedAt && <p className="text-danger">Арендатор сообщил о проблеме с получением машины.</p>}
+                    {b.pickupReadyAt && b.status === 'pending' && <p>Вы подтвердили готовность машины к выдаче.</p>}
+                    {!b.pickupReadyAt && inPickupWindow(b, now) && (
+                        <Button variant="outline" className="sm:w-auto" disabled={!canStartNow(b, now)}
+                            loading={ready.isPending} onClick={() => ready.mutate()}>
+                            Машина готова к выдаче
+                        </Button>
+                    )}
+                </section>
             )}
 
             <section className="rounded-3xl border border-line bg-surface p-5">
@@ -126,7 +156,7 @@ export default function PartnerBookingPage() {
                     )}
                     {b.pddDiscountApplied && <p className="text-xs text-muted">К сумме применена скидка арендатора за тест ПДД.</p>}
                 </dl>
-                {b.declineReason && <p className="mt-3 text-sm text-muted">Причина отказа: {b.declineReason}</p>}
+                {b.declineReason && <p className="mt-3 text-sm text-muted">{b.declineReason}</p>}
             </section>
 
             {(b.photosBefore.length > 0 || b.photosAfter.length > 0) && (

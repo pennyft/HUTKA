@@ -24,6 +24,7 @@ export function useSaveSettings() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: SettingsBody) => adminHttp.request<AdminSettings>('/admin/settings', { method: 'PATCH', body }),
+    onMutate: () => qc.cancelQueries({ queryKey: KEY }),
     onSuccess: (saved) => {
       qc.setQueryData(KEY, saved)
       toast.success('Настройки сохранены.')

@@ -69,6 +69,16 @@ public class LocalUploadStore {
         return new PresignResponse(uploadUrl, backendBaseUrl + "/files/" + key, UploadService.CONTENT_TYPE, ttlSeconds);
     }
 
+    /**
+     * Для сидера демо-данных (DemoDataSeeder): сжимает готовый файл и кладёт его как обычную загрузку, без presign.
+     * Возвращает публичный URL того же вида, что отдаёт /uploads/presign (backend-base-url + /files/ключ).
+     */
+    public String importPhoto(UploadFolder folder, byte[] raw) {
+        String key = UploadKeys.objectKey(folder, Instant.now(), java.util.UUID.randomUUID());
+        saveCompressed(key, raw);
+        return backendBaseUrl + "/files/" + key;
+    }
+
     /** Проверка подписи и срока; иначе 403. */
     void verify(String key, long exp, String sig) {
         boolean ok = KEY.matcher(key).matches()

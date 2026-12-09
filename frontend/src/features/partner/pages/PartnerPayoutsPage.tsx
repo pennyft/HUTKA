@@ -4,6 +4,7 @@ import { errorMessage } from '@/api/errors'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
+import { SimulatedMoneyBadge, SimulatedMoneyNotice } from '@/shared/ui/SimulatedMoney'
 import { useBankDetails, usePartnerPayouts } from '../hooks'
 import { PAYOUT_STATUS_LABEL, periodText } from '../payoutsLogic'
 
@@ -52,6 +53,9 @@ export default function PartnerPayoutsPage() {
             ) : (
                 head && (
                     <>
+                        {head.includesSimulated && (
+                            <SimulatedMoneyNotice>Баланс и ожидаемые выплаты могут включать тестовые операции без перевода денег.</SimulatedMoneyNotice>
+                        )}
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                             <div className="rounded-3xl border border-line bg-surface p-4">
                                 <p className="text-xs text-muted">Баланс до выплаты</p>
@@ -89,6 +93,7 @@ export default function PartnerPayoutsPage() {
                             {PAYOUT_STATUS_LABEL[p.status]}
                               {p.paidAt && <> · {formatDateTime(p.paidAt)}</>}
                           </span>
+                          {p.simulated && <span className="mt-1 block"><SimulatedMoneyBadge /></span>}
                         </span>
                                                 <span className="shrink-0 font-bold text-fg">{formatMoney(p.amount, p.currency)}</span>
                                             </Link>

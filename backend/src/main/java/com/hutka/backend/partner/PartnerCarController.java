@@ -2,6 +2,7 @@ package com.hutka.backend.partner;
 
 import com.hutka.backend.car.Car;
 import com.hutka.backend.partner.service.PartnerIncomeService;
+import com.hutka.backend.partner.service.PartnerIncomeService.CarIncome;
 import com.hutka.backend.car.service.CarService;
 import com.hutka.backend.car.dto.*;
 import jakarta.validation.Valid;
@@ -30,9 +31,10 @@ public class PartnerCarController {
     @GetMapping
     public ResponseEntity<List<PartnerCarResponse>> myCars(@AuthenticationPrincipal UUID partnerId) {
         List<Car> cars = carService.findByPartner(partnerId);
-        Map<UUID, BigDecimal> income = incomeService.monthIncomeByCar(cars.stream().map(Car::getId).toList());
+        Map<UUID, CarIncome> income = incomeService.monthIncomeByCar(cars.stream().map(Car::getId).toList());
+        CarIncome emptyIncome = new CarIncome(BigDecimal.ZERO, false);
         List<PartnerCarResponse> response = cars.stream()
-                .map(car -> toPartnerResponse(car, income.getOrDefault(car.getId(), BigDecimal.ZERO)))
+                .map(car -> toPartnerResponse(car, income.getOrDefault(car.getId(), emptyIncome)))
                 .toList();
         return ResponseEntity.ok(response);
     }
@@ -67,13 +69,13 @@ public class PartnerCarController {
         return ResponseEntity.noContent().build();
     }
 
-    static PartnerCarResponse toPartnerResponse(Car car, BigDecimal monthIncome) {
+    static PartnerCarResponse toPartnerResponse(Car car, CarIncome monthIncome) {
         return new PartnerCarResponse(
                 car.getId(), car.getMake(), car.getModel(), car.getYear(), car.getPlateNumber(),
                 car.getMileageKm(), car.getAddress(), car.getPricePerHour(), car.getPhotos(),
                 car.getInspectionExpiryDate(), car.getBookingMode(), car.getModerationStatus(),
                 car.getRejectionReason(), car.getStatus(), car.isHidden(), car.isHiddenByStrikes(), car.isHiddenByAdmin(),
-                car.getNoShowStrikes(), car.getRatingAvg(), monthIncome,
+                car.getNoShowStrikes(), car.getRatingAvg(), monthIncome.amount(), monthIncome.includesSimulated(),
                 car.getDescription(), car.getAvailabilitySchedule(), car.getServiceHistory()
         );
     }

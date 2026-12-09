@@ -34,14 +34,31 @@ public class NotificationBookingNotifier implements BookingNotifier {
 
     @Override
     public void statusChanged(Booking booking, Car car) {
+        sendStatus(booking, car, false);
+    }
+
+    @Override
+    public void partnerDeclined(Booking booking, Car car) {
+        sendStatus(booking, car, true);
+    }
+
+    private void sendStatus(Booking booking, Car car, boolean partnerDeclined) {
         Map<String, Object> payload = base(booking, car);
         payload.put("status", booking.getStatus().name());
         payload.put("confirmed", booking.getConfirmedAt() != null);
         if (booking.getDeclineReason() != null) {
             payload.put("declineReason", booking.getDeclineReason());
         }
+        if (partnerDeclined) payload.put("partnerDeclined", true);
         notifications.send(booking.getRenterId(), NotificationType.booking_status_changed, payload);
         notifications.send(car.getPartnerId(), NotificationType.booking_status_changed, payload);
+    }
+
+    @Override
+    public void pickupChanged(Booking booking, Car car) {
+        Map<String, Object> payload = base(booking, car);
+        payload.put("address", car.getAddress());
+        notifications.send(booking.getRenterId(), NotificationType.booking_pickup_changed, payload);
     }
 
     @Override

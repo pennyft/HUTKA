@@ -18,6 +18,8 @@ import com.hutka.backend.car.Car;
 import com.hutka.backend.car.CarRepository;
 import com.hutka.backend.car.enums.BookingMode;
 import com.hutka.backend.car.enums.CarStatus;
+import com.hutka.backend.car.geo.Coordinates;
+import com.hutka.backend.car.geo.GeocodingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -28,6 +30,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -46,7 +49,6 @@ import java.util.UUID;
  *    поэтому различие хранится в confirmed_at;
  *  - Car.status хранится один на машину, а броней у неё может быть несколько: после отмены/завершения машина
  *    становится available только если других pending-броней нет, иначе остаётся reserved;
- *  - старт поездки раньше planned_start_at запрещён (таймеры no-show отсчитываются от planned_start_at);
  *  - отмена арендатором — только в статусе pending (раздел 6.4).
  *
  * Таймеры (Quartz) ставятся событиями BookingCreated/Started/Finished — см. BookingTimerListener.
@@ -72,29 +74,17 @@ public class BookingService {
     private final ApplicationEventPublisher eventPublisher;
     private final RenterRatingGate ratingGate;
     private final DisputePort disputePort;
+    private final GeocodingService geocoding;
+    private final TransactionTemplate transactionTemplate;
+    private final SupportTicketPort supportTickets;
 
     // ---------------------------------------------------------------- создание (6.1)
 
     @Transactional
     public BookingResponse create(UUID renterId, CreateBookingRequest request) {
-        requireVerified(renterId);
-        // Раздел 7.1: рейтинг ниже порога при достаточном числе оценок — бронирование недоступно
-        if (ratingGate.isBookingBlocked(renterId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Бронирование недоступно: рейтинг ниже допустимого. Вы можете обратиться в поддержку");
-        }
-
         Car car = lockCar(request.carId());
-        if (car.getPartnerId().equals(renterId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Нельзя бронировать собственную машину");
-        }
         Instant now = Instant.now();
-        availabilityService.assertCanBook(car, request.plannedStartAt(), request.plannedEndAt(), now);
-
-        BigDecimal estimate = pricingService.estimate(request.plannedStartAt(), request.plannedEndAt(), car.getPricePerHour());
-        if (estimate.compareTo(BookingRules.MAX_AMOUNT) > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Слишком длительная аренда");
-        }
+        BigDecimal estimate = validateNewBooking(renterId, car, request.plannedStartAt(), request.plannedEndAt(), now, true);
 
         boolean instant = car.getBookingMode() == BookingMode.instant;
         Booking booking = Booking.builder()
@@ -102,11 +92,13 @@ public class BookingService {
                 .carId(car.getId())
                 .plannedStartAt(request.plannedStartAt())
                 .plannedEndAt(request.plannedEndAt())
+                .pickupAddress(car.getAddress())
                 .pricePerHour(car.getPricePerHour())
                 .priceEstimate(estimate)
                 .confirmedAt(instant ? now : null)
                 .build();
         booking = bookingRepository.save(booking);
+        pddDiscountPort.reserveDiscount(renterId, booking.getId(), booking.getCreatedAt());
 
         // Раздел 22.2: available → reserved при создании брони. Если машина уже in_trip/reserved по другой брони — статус не трогаем.
         if (car.getStatus() == CarStatus.available) {
@@ -115,8 +107,38 @@ public class BookingService {
 
         notifier.bookingCreated(booking, car);
         eventPublisher.publishEvent(new BookingCreatedEvent(
-                booking.getId(), booking.getCreatedAt(), booking.getPlannedStartAt(), !instant));
-        return toResponse(booking);
+                booking.getId(), booking.getCreatedAt(), booking.getPlannedStartAt(), booking.getPlannedEndAt(), !instant));
+        return toDetail(booking, car);
+    }
+
+    @Transactional(readOnly = true)
+    public void checkAvailability(UUID renterId, UUID carId, Instant start, Instant end) {
+        Car car = carRepository.findById(carId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Машина не найдена"));
+        validateNewBooking(renterId, car, start, end, Instant.now(), false);
+    }
+
+    private BigDecimal validateNewBooking(UUID renterId, Car car, Instant start, Instant end, Instant now,
+                                          boolean lockPartner) {
+        requireVerified(renterId);
+        if (ratingGate.isBookingBlocked(renterId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Бронирование недоступно: рейтинг ниже допустимого. Вы можете обратиться в поддержку");
+        }
+        UUID partnerId = car.getPartnerId();
+        if (partnerId.equals(renterId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Нельзя бронировать собственную машину");
+        }
+        if ((lockPartner ? userRepository.findByIdForUpdate(partnerId) : userRepository.findById(partnerId))
+                .map(User::isBlocked).orElse(true)) {
+            throw conflict("Машина недоступна для бронирования");
+        }
+        availabilityService.assertCanBook(car, start, end, now);
+        BigDecimal estimate = pricingService.estimate(start, end, car.getPricePerHour());
+        if (estimate.compareTo(BookingRules.MAX_AMOUNT) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Слишком длительная аренда");
+        }
+        return estimate;
     }
 
     // ---------------------------------------------------------------- ответ партнёра (6.1, 10.4)
@@ -130,7 +152,7 @@ public class BookingService {
 
         booking.setConfirmedAt(Instant.now());
         notifier.statusChanged(booking, car);
-        return toResponse(booking);
+        return toDetail(booking, car);
     }
 
     @Transactional
@@ -142,10 +164,12 @@ public class BookingService {
 
         booking.setStatus(BookingStatus.cancelled);
         booking.setDeclineReason(reason);
+        booking.setPickupAddress(car.getAddress());
+        pddDiscountPort.releaseDiscount(booking.getId());
         carReservations.releaseIfNoOtherPending(car, booking);
-        notifier.statusChanged(booking, car);
+        notifier.partnerDeclined(booking, car);
         eventPublisher.publishEvent(new BookingCancelledEvent(booking.getId()));
-        return toResponse(booking);
+        return toDetail(booking, car);
     }
 
     // ---------------------------------------------------------------- начало и завершение (6.2, 6.3)
@@ -164,13 +188,21 @@ public class BookingService {
             throw conflict("Партнёр ещё не подтвердил бронь");
         }
         Instant now = Instant.now();
-        if (now.isBefore(booking.getPlannedStartAt())) {
-            throw conflict("Поездку можно начать не раньше запланированного времени");
+        Instant plannedStart = booking.getPlannedStartAt();
+        if (!now.isBefore(BookingRules.startDeadline(plannedStart, booking.getPlannedEndAt()))) {
+            throw conflict("Время начала поездки истекло");
+        }
+        if (now.isBefore(plannedStart.minus(BookingRules.EARLY_START_WINDOW))) {
+            throw conflict("Начать поездку можно максимум за 30 минут до планового времени");
         }
         if (car.getStatus() != CarStatus.reserved) {
             throw conflict("Машина сейчас недоступна для начала поездки");
         }
+        if (now.isBefore(plannedStart) && !availabilityService.canStartEarlier(car, now, plannedStart)) {
+            throw conflict("Машина недоступна для раннего старта. Попробуйте позже");
+        }
 
+        booking.setPickupAddress(car.getAddress());
         booking.setPhotosBefore(new ArrayList<>(photosBefore));
         booking.setActualStartAt(now);
         booking.setStatus(BookingStatus.active);
@@ -178,27 +210,42 @@ public class BookingService {
 
         notifier.statusChanged(booking, car);
         eventPublisher.publishEvent(new BookingStartedEvent(booking.getId(), booking.getPlannedEndAt()));
-        return toResponse(booking);
+        return toDetail(booking, car);
     }
 
-    @Transactional
-    public BookingResponse finish(UUID renterId, UUID bookingId, List<String> photosAfter) {
+    public BookingResponse finish(UUID renterId, UUID bookingId, List<String> photosAfter, String returnAddress) {
+        Instant finishedAt = Instant.now();
         photoUrlPolicy.validate(photosAfter);
+        Booking current = bookingRepository.findById(bookingId).orElseThrow(BookingService::bookingNotFound);
+        requireRenter(current, renterId);
+        requireActive(current);
+        Car currentCar = carRepository.findById(current.getCarId()).orElseThrow(BookingService::bookingNotFound);
+        String address = returnAddress.strip();
+        boolean knownLocation = currentCar.getAddress().equalsIgnoreCase(address)
+                && currentCar.getLatitude() != null && currentCar.getLongitude() != null;
+        Coordinates coordinates = knownLocation
+                ? new Coordinates(currentCar.getLatitude(), currentCar.getLongitude())
+                : geocoding.geocode(address);
+        String canonicalAddress = knownLocation ? currentCar.getAddress() : address;
+        return transactionTemplate.execute(status -> finishLocked(renterId, bookingId, photosAfter, canonicalAddress,
+                coordinates, finishedAt));
+    }
+
+    private BookingResponse finishLocked(UUID renterId, UUID bookingId, List<String> photosAfter,
+                                         String returnAddress, Coordinates coordinates, Instant requestedEnd) {
         Booking booking = lockBooking(bookingId);
         requireRenter(booking, renterId);
         Car car = lockCar(booking.getCarId());
+        requireActive(booking);
 
-        if (booking.getStatus() != BookingStatus.active) {
-            throw conflict("Завершить можно только начатую поездку");
-        }
-
-        Instant now = Instant.now();
-        boolean discount = pddDiscountPort.consumeDiscount(renterId, booking.getId(), booking.getCreatedAt());
+        Instant now = requestedEnd.isBefore(booking.getActualStartAt()) ? booking.getActualStartAt() : requestedEnd;
+        boolean discount = pddDiscountPort.consumeDiscount(booking.getId(), now);
         PricingService.PriceBreakdown price = pricingService.calculateFinal(
                 booking.getActualStartAt(), now, booking.getPlannedEndAt(), booking.getPricePerHour(), discount);
 
         booking.setPhotosAfter(new ArrayList<>(photosAfter));
         booking.setActualEndAt(now);
+        booking.setReturnAddress(returnAddress);
         booking.setOverdueHours(price.overdueHours());
         booking.setPddDiscountApplied(discount);
         booking.setDiscountAmount(price.discountAmount());
@@ -215,9 +262,65 @@ public class BookingService {
             car.setStatus(hasOtherPending ? CarStatus.reserved : CarStatus.available);
         }
 
+        boolean addressChanged = !car.getAddress().equals(returnAddress);
+        car.setAddress(returnAddress);
+        car.setLatitude(coordinates.latitude());
+        car.setLongitude(coordinates.longitude());
+        if (addressChanged) {
+            bookingRepository.findByCarIdAndStatusAndPlannedEndAtAfter(car.getId(), BookingStatus.pending, now)
+                    .stream()
+                    .filter(b -> now.isBefore(BookingRules.startDeadline(b.getPlannedStartAt(), b.getPlannedEndAt())))
+                    .forEach(b -> notifier.pickupChanged(b, car));
+        }
+
         notifier.statusChanged(booking, car);
         eventPublisher.publishEvent(new BookingFinishedEvent(booking.getId()));
-        return toResponse(booking);
+        return toDetail(booking, car);
+    }
+
+    private static void requireActive(Booking booking) {
+        if (booking.getStatus() != BookingStatus.active) {
+            throw conflict("Завершить можно только начатую поездку");
+        }
+    }
+
+    @Transactional
+    public BookingResponse reportPickupIssue(UUID renterId, UUID bookingId, String description) {
+        Booking booking = lockBooking(bookingId);
+        requireRenter(booking, renterId);
+        Car car = lockCar(booking.getCarId());
+        Instant now = requirePickupWindow(booking);
+        if (booking.getPickupIssueReportedAt() == null) {
+            booking.setPickupIssueReportedAt(now);
+            supportTickets.createUrgentTicketForAdmin("Проблема с получением автомобиля",
+                    "Бронь %s, автомобиль %s, арендатор %s. %s".formatted(bookingId, car.getId(), renterId, description.strip()));
+        }
+        return toDetail(booking, car);
+    }
+
+    @Transactional
+    public BookingResponse markPickupReady(UUID partnerId, UUID bookingId) {
+        Booking booking = lockBooking(bookingId);
+        Car car = lockCar(booking.getCarId());
+        requireCarOwner(car, partnerId);
+        Instant now = requirePickupWindow(booking);
+        if (car.getStatus() != CarStatus.reserved || (now.isBefore(booking.getPlannedStartAt())
+                && !availabilityService.canStartEarlier(car, now, booking.getPlannedStartAt()))) {
+            throw conflict("Машина сейчас недоступна для выдачи");
+        }
+        if (booking.getPickupReadyAt() == null) booking.setPickupReadyAt(now);
+        return toDetail(booking, car);
+    }
+
+    private static Instant requirePickupWindow(Booking booking) {
+        Instant now = Instant.now();
+        Instant start = booking.getPlannedStartAt();
+        if (booking.getStatus() != BookingStatus.pending || booking.getConfirmedAt() == null
+                || now.isBefore(start.minus(BookingRules.EARLY_START_WINDOW))
+                || !now.isBefore(BookingRules.startDeadline(start, booking.getPlannedEndAt()))) {
+            throw conflict("Действие доступно во время выдачи машины по подтверждённой брони");
+        }
+        return now;
     }
 
     // ---------------------------------------------------------------- отмена (6.4)
@@ -233,10 +336,12 @@ public class BookingService {
         }
 
         booking.setStatus(BookingStatus.cancelled);
+        booking.setPickupAddress(car.getAddress());
+        pddDiscountPort.releaseDiscount(booking.getId());
         carReservations.releaseIfNoOtherPending(car, booking);
         notifier.statusChanged(booking, car);
         eventPublisher.publishEvent(new BookingCancelledEvent(booking.getId()));
-        return toResponse(booking);
+        return toDetail(booking, car);
     }
 
     // ---------------------------------------------------------------- чтение
@@ -245,8 +350,7 @@ public class BookingService {
     public List<BookingResponse> findForRenter(UUID renterId, BookingStatus status) {
         Specification<Booking> spec = BookingSpecifications.renter(renterId)
                 .and(BookingSpecifications.status(status));
-        return bookingRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt"))
-                .stream().map(this::toResponse).toList();
+        return toListResponses(bookingRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt")), Map.of());
     }
 
     /** Раздел 10.4: входящие брони по всем машинам партнёра с фильтрами по статусу, машине, дате (весь список). */
@@ -293,20 +397,27 @@ public class BookingService {
         for (User renter : userRepository.findAllById(bookings.stream().map(Booking::getRenterId).distinct().toList())) {
             names.put(renter.getId(), renter.getFirstName());
         }
-        return bookings.stream().map(b -> toResponse(b, names.get(b.getRenterId()))).toList();
+        return toListResponses(bookings, names);
+    }
+
+    private List<BookingResponse> toListResponses(List<Booking> bookings, Map<UUID, String> renterNames) {
+        Map<UUID, Car> cars = new HashMap<>();
+        carRepository.findAllById(bookings.stream().map(Booking::getCarId).distinct().toList())
+                .forEach(car -> cars.put(car.getId(), car));
+        return bookings.stream()
+                .map(b -> toResponse(b, cars.get(b.getCarId()), renterNames.get(b.getRenterId()), null))
+                .toList();
     }
 
     /** Бронь видят арендатор и партнёр машины; для остальных она «не существует» (404, а не 403 — как в CarService). */
     @Transactional(readOnly = true)
     public BookingResponse findById(UUID userId, UUID bookingId) {
         Booking booking = bookingRepository.findById(bookingId).orElseThrow(BookingService::bookingNotFound);
-        if (!booking.getRenterId().equals(userId)) {
-            Car car = carRepository.findById(booking.getCarId()).orElseThrow(BookingService::bookingNotFound);
-            if (!car.getPartnerId().equals(userId)) {
-                throw bookingNotFound();
-            }
+        Car car = carRepository.findById(booking.getCarId()).orElse(null);
+        if (!booking.getRenterId().equals(userId) && (car == null || !car.getPartnerId().equals(userId))) {
+            throw bookingNotFound();
         }
-        return toResponse(booking);
+        return toDetail(booking, car);
     }
 
     // ---------------------------------------------------------------- внутреннее
@@ -326,7 +437,7 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.pending || booking.getConfirmedAt() != null) {
             throw conflict("Заявка уже обработана");
         }
-        if (Instant.now().isAfter(booking.getCreatedAt().plus(BookingRules.REQUEST_TO_BOOK_RESPONSE_TIMEOUT))) {
+        if (!Instant.now().isBefore(booking.getCreatedAt().plus(BookingRules.REQUEST_TO_BOOK_RESPONSE_TIMEOUT))) {
             throw conflict("Время ответа на заявку истекло");
         }
     }
@@ -347,12 +458,13 @@ public class BookingService {
         }
 
         Instant end = booking.getEscalatedAt();
+        boolean discount = pddDiscountPort.consumeDiscount(booking.getId(), end);
         PricingService.PriceBreakdown price = pricingService.calculateFinal(
-                booking.getActualStartAt(), end, booking.getPlannedEndAt(), booking.getPricePerHour(), false);
+                booking.getActualStartAt(), end, booking.getPlannedEndAt(), booking.getPricePerHour(), discount);
 
         booking.setActualEndAt(end);
         booking.setOverdueHours(price.overdueHours());
-        booking.setPddDiscountApplied(false);
+        booking.setPddDiscountApplied(discount);
         booking.setDiscountAmount(price.discountAmount());
         booking.setFinalPrice(price.finalPrice());
         booking.setStatus(BookingStatus.finished);
@@ -365,7 +477,7 @@ public class BookingService {
 
         notifier.statusChanged(booking, car);
         eventPublisher.publishEvent(new BookingFinishedEvent(booking.getId()));
-        return toResponse(booking);
+        return toDetail(booking, car);
     }
 
     private Booking lockBooking(UUID bookingId) {
@@ -389,18 +501,31 @@ public class BookingService {
         }
     }
 
-    private BookingResponse toResponse(Booking b) {
-        return toResponse(b, null);
+    private BookingResponse toDetail(Booking booking, Car car) {
+        Instant startAvailableAt = null;
+        if (car != null && booking.getStatus() == BookingStatus.pending && booking.getConfirmedAt() != null) {
+            Instant start = booking.getPlannedStartAt();
+            Instant earliest = start.minus(BookingRules.EARLY_START_WINDOW);
+            Instant now = Instant.now();
+            Instant from = now.isAfter(earliest) ? now : earliest;
+            startAvailableAt = from.isBefore(start) && availabilityService.canStartEarlier(car, from, start)
+                    ? earliest : start;
+        }
+        return toResponse(booking, car, null, startAvailableAt);
     }
 
-    private BookingResponse toResponse(Booking b, String renterName) {
+    private BookingResponse toResponse(Booking b, Car car, String renterName, Instant startAvailableAt) {
+        String carName = car == null ? null : car.getMake() + " " + car.getModel();
+        String pickup = b.getStatus() == BookingStatus.pending && car != null ? car.getAddress() : b.getPickupAddress();
+        boolean unavailable = b.getStatus() == BookingStatus.pending && (car == null || car.getStatus() != CarStatus.reserved);
         return new BookingResponse(
                 b.getId(), b.getRenterId(), b.getCarId(), b.getStatus(),
                 b.getPlannedStartAt(), b.getPlannedEndAt(), b.getActualStartAt(), b.getActualEndAt(),
                 List.copyOf(b.getPhotosBefore()), List.copyOf(b.getPhotosAfter()),
                 b.getPricePerHour(), b.getPriceEstimate(), b.getFinalPrice(),
                 b.isPddDiscountApplied(), b.getDiscountAmount(), b.getOverdueHours(),
-                b.getConfirmedAt(), b.getDeclineReason(), b.getCreatedAt(), renterName);
+                b.getConfirmedAt(), b.getDeclineReason(), b.getCreatedAt(), renterName, carName,
+                pickup, b.getReturnAddress(), startAvailableAt, unavailable, b.getPickupIssueReportedAt(), b.getPickupReadyAt());
     }
 
     private static ResponseStatusException conflict(String message) {

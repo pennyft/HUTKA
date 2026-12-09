@@ -6,13 +6,14 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { authApi } from '../api'
 import { useAuthStore } from '../store'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError, errorMessage, requestFieldErrors } from '@/api/errors'
 import { Button } from '@/shared/ui/Button'
 import { PasswordField, TextField } from '@/shared/ui/fields'
+import { emailSchema } from '@/shared/lib/inputValidation'
 
 const schema = z.object({
-  email: z.string().trim().min(1, 'Введите email').email('Введите корректный email'),
-  password: z.string().min(1, 'Введите пароль'),
+  email: emailSchema,
+  password: z.string().min(1, 'Введите пароль').max(4096, 'Пароль слишком длинный'),
 })
 type FormValues = z.infer<typeof schema>
 
@@ -29,8 +30,9 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) })
+  } = useForm<FormValues>({ resolver: zodResolver(schema), mode: 'onTouched' })
 
   async function onSubmit(values: FormValues) {
     setServerError(null)
@@ -46,7 +48,10 @@ export default function LoginPage() {
         navigate('/verify-email', { state: { email: values.email } })
         return
       }
-      setServerError(errorMessage(e))
+      const fields = requestFieldErrors(e, ['email', 'password'])
+      if (fields.email) setError('email', { message: fields.email })
+      if (fields.password) setError('password', { message: fields.password })
+      if (!fields.email && !fields.password) setServerError(errorMessage(e))
     }
   }
 
@@ -57,7 +62,7 @@ export default function LoginPage() {
         <p className="mt-1 text-sm text-muted">С возвращением в HUTKA.</p>
       </div>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-        <TextField label="Email" type="email" placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register('email')} />
+        <TextField label="Email" type="email" maxLength={254} autoComplete="email" error={errors.email?.message} {...register('email')} />
         <PasswordField label="Пароль" placeholder="Введите пароль" autoComplete="current-password" error={errors.password?.message} {...register('password')} />
         {serverError && <p className="text-sm text-danger">{serverError}</p>}
         <div className="pt-2">

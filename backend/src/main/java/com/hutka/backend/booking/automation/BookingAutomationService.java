@@ -7,6 +7,7 @@ import com.hutka.backend.booking.enums.BookingStatus;
 import com.hutka.backend.booking.service.BookingNotifier;
 import com.hutka.backend.booking.service.CarReservations;
 import com.hutka.backend.booking.service.DisputePort;
+import com.hutka.backend.booking.service.PddDiscountPort;
 import com.hutka.backend.booking.strike.PartnerStrikeService;
 import com.hutka.backend.car.Car;
 import com.hutka.backend.car.CarRepository;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,6 +39,7 @@ public class BookingAutomationService {
     private final PartnerStrikeService strikeService;
     private final BookingNotifier notifier;
     private final DisputePort disputePort;
+    private final PddDiscountPort pddDiscountPort;
 
     /** Раздел 6.1: Request to Book — партнёр не ответил за 6 часов, заявка отклоняется. */
     @Transactional
@@ -54,11 +57,11 @@ public class BookingAutomationService {
     /**
      * Разделы 6.1 и 6.5: поездка не начата через 1 час после planned_start_at.
      *  - заявка так и не подтверждена партнёром — то же, что истечение 6 часов (без страйка);
-     *  - машина недоступна (in_trip по другой брони или under_review), и причина не в просрочке предыдущего
+     *  - в конце окна выдачи машина была занята другой поездкой и причина не в просрочке предыдущего
      *    арендатора — неявка партнёра: страйк;
      *  - машина недоступна, потому что предыдущий арендатор не вернул её вовремя — отмена без страйка
      *    и без последствий для партнёра и арендатора (баг B3);
-     *  - иначе — неявка арендатора.
+     *  - неявка арендатора только если партнёр подтвердил выдачу и арендатор не сообщил о проблеме.
      */
     @Transactional
     public void cancelOnStartTimeout(UUID bookingId) {
@@ -66,7 +69,8 @@ public class BookingAutomationService {
         if (booking == null || booking.getStatus() != BookingStatus.pending) {
             return;
         }
-        if (Instant.now().isBefore(booking.getPlannedStartAt().plus(BookingRules.NO_SHOW_TIMEOUT))) {
+        Instant deadline = BookingRules.startDeadline(booking.getPlannedStartAt(), booking.getPlannedEndAt());
+        if (Instant.now().isBefore(deadline)) {
             return;
         }
         if (booking.getConfirmedAt() == null) {
@@ -75,28 +79,35 @@ public class BookingAutomationService {
         }
 
         Car car = lockCar(booking.getCarId());
-        boolean carUnavailable = car.getStatus() == CarStatus.in_trip || car.getStatus() == CarStatus.under_review;
-
         booking.setStatus(BookingStatus.cancelled);
-        if (carUnavailable && blockedByOverdueRenter(booking, car)) {
+        booking.setPickupAddress(car.getAddress());
+        pddDiscountPort.releaseDiscount(bookingId);
+        carReservations.releaseIfNoOtherPending(car, booking);
+        if (booking.getPickupIssueReportedAt() != null) {
+            booking.setDeclineReason("Автоотмена: арендатор сообщил о проблеме с получением машины");
+            notifier.statusChanged(booking, car);
+            return;
+        }
+        List<Booking> blockingTrips = bookingRepository.findTripsBlockingPickup(car.getId(), bookingId, deadline);
+        if (blockingTrips.stream().anyMatch(b -> !b.getPlannedEndAt().isAfter(booking.getPlannedStartAt()))) {
             // Машину не вернул предыдущий арендатор — партнёр не виноват, страйк не начисляется.
             booking.setDeclineReason("Автоотмена: машина не возвращена предыдущим арендатором");
-            carReservations.releaseIfNoOtherPending(car, booking);
             notifier.statusChanged(booking, car);
             log.info("Бронь {} автоматически отменена: машина занята просрочившим арендатором, страйк не начислен", bookingId);
             return;
         }
-        if (carUnavailable) {
+        if (!blockingTrips.isEmpty()) {
             booking.setDeclineReason("Автоотмена: машина недоступна к началу поездки (неявка партнёра)");
-            carReservations.releaseIfNoOtherPending(car, booking);
             PartnerStrikeService.StrikeResult strike = strikeService.record(booking, car);
             notifier.partnerNoShow(booking, car, strike.strikesInWindow(), strike.carHidden());
-        } else {
-            booking.setDeclineReason("Автоотмена: поездка не начата в течение часа после запланированного времени (неявка арендатора)");
-            carReservations.releaseIfNoOtherPending(car, booking);
+        } else if (booking.getPickupReadyAt() != null) {
+            booking.setDeclineReason("Автоотмена: поездка не начата до истечения времени выдачи машины");
             notifier.renterNoShow(booking, car);
+        } else {
+            booking.setDeclineReason("Автоотмена: поездка не начата, готовность машины к выдаче не подтверждена");
+            notifier.statusChanged(booking, car);
         }
-        log.info("Бронь {} автоматически отменена (неявка {})", bookingId, carUnavailable ? "партнёра" : "арендатора");
+        log.info("Бронь {} автоматически отменена по истечении срока выдачи", bookingId);
     }
 
     /**
@@ -129,16 +140,12 @@ public class BookingAutomationService {
     private void cancelUnanswered(Booking booking) {
         Car car = lockCar(booking.getCarId());
         booking.setStatus(BookingStatus.cancelled);
+        booking.setPickupAddress(car.getAddress());
         booking.setDeclineReason("Автоотклонение: партнёр не ответил на заявку вовремя");
+        pddDiscountPort.releaseDiscount(booking.getId());
         carReservations.releaseIfNoOtherPending(car, booking);
         notifier.requestExpired(booking, car);
         log.info("Бронь {}: заявка автоматически отклонена", booking.getId());
-    }
-
-    /** Баг B3: машина занята бронью, плановый конец которой наступил до начала этой брони, а возврата не было. */
-    private boolean blockedByOverdueRenter(Booking booking, Car car) {
-        return bookingRepository.existsOverdueBookingBlockingCar(
-                car.getId(), booking.getId(), booking.getPlannedStartAt(), BookingStatus.active);
     }
 
     private Optional<Booking> lock(UUID bookingId) {

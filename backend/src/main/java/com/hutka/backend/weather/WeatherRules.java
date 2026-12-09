@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -62,8 +63,8 @@ public final class WeatherRules {
     /** Неблагоприятное условие в окне поездки: от первого до последнего часа, где оно встречается (границы обрезаны окном). */
     public record Warning(WeatherHazard hazard, Instant startsAt, Instant endsAt) {}
 
-    /** Окно поездки: available = false — прогноза для него нет (reason: beyond_horizon | in_past), блок прятать. */
-    public record Window(boolean available, String unavailableReason, List<Warning> warnings) {}
+    /** partial указывает, что прогноз покрывает только часть запрошенного окна. */
+    public record Window(boolean available, String unavailableReason, boolean partial, List<Warning> warnings) {}
 
     /** Когда и какую проверку запланировать для новой брони. */
     public record Plan(WeatherCheckKind kind, Instant at) {}
@@ -126,12 +127,26 @@ public final class WeatherRules {
      * что прогноз покрывает.
      */
     public static Window window(List<WeatherData.HourPoint> hours, Instant from, Instant to, Instant now, Thresholds t) {
-        if (!to.isAfter(now)) return new Window(false, IN_PAST, List.of());
-        if (!withinHorizon(from, now)) return new Window(false, BEYOND_HORIZON, List.of());
-        Instant effectiveFrom = from.isBefore(now) ? now : from;
+        if (!to.isAfter(now)) return new Window(false, IN_PAST, false, List.of());
         Instant horizonEnd = now.plus(HORIZON);
+        if (!from.isBefore(horizonEnd)) return new Window(false, BEYOND_HORIZON, false, List.of());
+        Instant effectiveFrom = from.isBefore(now) ? now : from;
         Instant effectiveTo = to.isAfter(horizonEnd) ? horizonEnd : to;
-        return new Window(true, null, warnings(hours, effectiveFrom, effectiveTo, t));
+        List<WeatherData.HourPoint> availableHours = hours.stream()
+                .filter(hour -> hour.time().isBefore(effectiveTo) && hour.time().plus(HOUR).isAfter(effectiveFrom))
+                .filter(hour -> hour.weatherCode() != null || hour.windGustKmh() != null || hour.visibilityM() != null)
+                .sorted(Comparator.comparing(WeatherData.HourPoint::time))
+                .toList();
+        if (availableHours.isEmpty()) return new Window(false, "insufficient_data", false, List.of());
+
+        boolean partial = !effectiveFrom.equals(from) || !effectiveTo.equals(to);
+        Instant coveredUntil = effectiveFrom;
+        for (WeatherData.HourPoint hour : availableHours) {
+            if (hour.time().isAfter(coveredUntil)) partial = true;
+            coveredUntil = hour.time().plus(HOUR);
+        }
+        partial |= coveredUntil.isBefore(effectiveTo);
+        return new Window(true, null, partial, warnings(availableHours, effectiveFrom, effectiveTo, t));
     }
 
     /** Условия за календарный день (по местному времени zone) — для виджета; уже прошедшие часы сегодняшнего дня не считаются. */

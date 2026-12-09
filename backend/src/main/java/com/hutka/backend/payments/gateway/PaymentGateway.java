@@ -25,6 +25,18 @@ public interface PaymentGateway {
     /** Перечислить партнёру выплату. */
     GatewayResult payout(PayoutRequest request);
 
+    /**
+     * Вернуть деньги арендатору (решение администратора по спору, 16.6). По умолчанию не поддерживается: реализации,
+     * которые умеют возвраты (fake, в будущем bepaid), переопределяют метод. Идемпотентность — по paymentId, как у charge.
+     */
+    default GatewayResult refund(RefundRequest request) {
+        throw new PaymentGatewayException("Провайдер " + providerName() + " не поддерживает возвраты");
+    }
+
+    /** amount — положительная сумма возврата; originalProviderRef — идентификатор исходного списания за поездку (может быть null). */
+    record RefundRequest(UUID paymentId, UUID bookingId, UUID renterId, BigDecimal amount, String currency,
+                         String description, String originalProviderRef) {}
+
     /** description — человекочитаемое назначение платежа; amount — в валюте currency (ISO 4217, BYN), два знака. */
     record ChargeRequest(UUID paymentId, UUID bookingId, UUID renterId, BigDecimal amount, String currency,
                          String description) {}

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { errorMessage } from '@/api/errors'
+import { useState, type FormEvent } from 'react'
+import { errorMessage, requestFieldErrors } from '@/api/errors'
 import { formatDateTime } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { TextField } from '@/shared/ui/fields'
@@ -15,17 +15,12 @@ import { buildSettingsBody, isEmptyBody, settingsProblems, toValues, type Settin
 export default function AdminSettingsPage() {
   const { data, isPending, isError, error, refetch } = useSettings()
   const save = useSaveSettings()
-  const [v, setV] = useState<SettingsValues | null>(null)
+  const [draft, setDraft] = useState<Partial<SettingsValues>>({})
   const [errors, setErrors] = useState<Partial<Record<keyof SettingsValues, string>>>({})
   const [note, setNote] = useState<string | null>(null)
 
-  // форма подставляется из ответа сервера один раз и после каждого сохранения
-  useEffect(() => {
-    if (data) setV(toValues(data))
-  }, [data])
-
   if (isPending) return <div className="mx-auto max-w-xl px-4 pt-6"><Skeleton className="h-72 rounded-3xl" aria-hidden /></div>
-  if (isError || !v) {
+  if (!data) {
     return (
       <div className="mx-auto max-w-xl px-4 pb-10 pt-6">
         <div className="rounded-3xl border border-line bg-surface p-8">
@@ -41,28 +36,31 @@ export default function AdminSettingsPage() {
     )
   }
 
-  const body = (() => {
-    const problems = settingsProblems(v)
-    return Object.keys(problems).length === 0 ? buildSettingsBody(data, v) : null
-  })()
+  const v = { ...toValues(data), ...draft }
+  const problems = settingsProblems(v)
+  const body = Object.keys(problems).length === 0 ? buildSettingsBody(data, v) : null
   const dirty = body === null || !isEmptyBody(body)
+  const validateField = (field: keyof SettingsValues) =>
+    setErrors((previous) => ({ ...previous, [field]: problems[field] }))
   const set = (patch: Partial<SettingsValues>) => {
-    setV({ ...v, ...patch })
+    setDraft((previous) => ({ ...previous, ...patch }))
     setErrors({})
     setNote(null)
+    if (save.isError) save.reset()
   }
 
   function submit(e: FormEvent) {
     e.preventDefault()
-    const problems = settingsProblems(v!)
     setErrors(problems)
-    if (Object.keys(problems).length > 0) return
-    const b = buildSettingsBody(data!, v!)
-    if (isEmptyBody(b)) {
+    if (!body) return
+    if (isEmptyBody(body)) {
       setNote('Вы ничего не изменили.')
       return
     }
-    save.mutate(b)
+    save.mutate(body, {
+      onSuccess: () => setDraft({}),
+      onError: (error) => setErrors(requestFieldErrors(error, ['commissionPercent', 'minRatingThreshold', 'minRatingsCount'])),
+    })
   }
 
   return (
@@ -83,26 +81,34 @@ export default function AdminSettingsPage() {
           inputMode="decimal"
           value={v.commissionPercent}
           onChange={(e) => set({ commissionPercent: e.target.value })}
+          onBlur={() => validateField('commissionPercent')}
           error={errors.commissionPercent}
-          hint="От 0 до 100. Процент хранится в каждой записи комиссии: уже начисленное не пересчитывается."
+          disabled={save.isPending}
+          hint="От 0 до 100."
+          placeholder="12,5"
         />
         <TextField
           label="Порог рейтинга арендатора"
           inputMode="decimal"
           value={v.minRatingThreshold}
           onChange={(e) => set({ minRatingThreshold: e.target.value })}
+          onBlur={() => validateField('minRatingThreshold')}
           error={errors.minRatingThreshold}
-          hint="От 1 до 5. Арендатору с рейтингом ниже порога бронирование недоступно."
+          disabled={save.isPending}
+          hint="От 1 до 5."
+          placeholder="3,5"
         />
         <TextField
           label="Минимум оценок для применения порога"
           inputMode="numeric"
           value={v.minRatingsCount}
           onChange={(e) => set({ minRatingsCount: e.target.value })}
+          onBlur={() => validateField('minRatingsCount')}
           error={errors.minRatingsCount}
-          hint="Целое число не меньше 1. Пока оценок меньше, порог не действует."
+          disabled={save.isPending}
+          hint="Целое число от 1."
         />
-        {(save.isError || note) && (
+        {((save.isError && !Object.values(errors).some(Boolean)) || note) && (
           <p role="alert" className="rounded-xl border border-danger/40 bg-surface-2 p-3 text-sm text-fg">
             {save.isError ? errorMessage(save.error) : note}
           </p>

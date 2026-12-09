@@ -40,7 +40,7 @@ const cardClass = 'rounded-3xl border border-line bg-surface p-5'
 export default function BookingFormPage() {
     const [sp] = useSearchParams()
     const carId = sp.get('carId') ?? ''
-    const { data: car, isPending, isError, error, refetch } = useQuery({
+    const { data: car, isPending, error, refetch } = useQuery({
         queryKey: ['car', carId],
         queryFn: ({ signal }) => carsApi.details(carId, signal),
         enabled: !!carId,
@@ -66,7 +66,7 @@ export default function BookingFormPage() {
             </Shell>
         )
     }
-    if (isError) {
+    if (!car) {
         return (
             <Shell back={{ to: '/cars', label: 'Каталог' }}>
                 <Message title="Не удалось загрузить машину" text={errorMessage(error)}>
@@ -79,7 +79,7 @@ export default function BookingFormPage() {
     }
     return (
         <Shell back={{ to: `/cars/${car.id}`, label: 'К машине' }}>
-            <BookingForm car={car} />
+            <BookingForm key={car.id} car={car} />
         </Shell>
     )
 }
@@ -105,10 +105,31 @@ function BookingForm({ car }: { car: Car }) {
     const end = fromLocalParts(endDate, endTime)
     const now = useNow()
     const rangeError = validateRange({ start, end, mode, now })
+    const fieldErrors = {
+        startDate: startDate ? undefined : 'Укажите дату начала',
+        startTime: startTime ? undefined : 'Укажите время начала',
+        endDate: endDate ? undefined : 'Укажите дату окончания',
+        endTime: endTime ? undefined : 'Укажите время окончания',
+    }
+    if (!start && startDate && startTime) fieldErrors.startTime = 'Укажите корректные дату и время начала'
+    if (!end && endDate && endTime) fieldErrors.endTime = 'Укажите корректные дату и время окончания'
+    if (start && end && rangeError) {
+        if (end <= start) fieldErrors.endTime = rangeError
+        else fieldErrors.startTime = rangeError
+    }
     const validRange = !rangeError && start && end ? { start, end } : null
     const amount = validRange ? estimateAmount(validRange.start, validRange.end, car.pricePerHour) : null
     const minutes = start && end ? durationMinutes(start, end) : 0
     const unavailable = car.status === 'under_review'
+    const from = validRange?.start.toISOString() ?? ''
+    const to = validRange?.end.toISOString() ?? ''
+    const availability = useQuery({
+        queryKey: ['bookings', 'availability', car.id, from, to],
+        queryFn: ({ signal }) => bookingsApi.checkAvailability({ carId: car.id, start: from, end: to }, signal),
+        enabled: !!validRange && !unavailable,
+        retry: false,
+        refetchInterval: 30_000,
+    })
 
     /** Меняем начало и сдвигаем конец, сохраняя длительность: так пользователю не приходится править обе даты. */
     function changeStart(date: string, time: string) {
@@ -140,9 +161,15 @@ function BookingForm({ car }: { car: Car }) {
             qc.invalidateQueries({ queryKey: ['bookings'] })
             qc.invalidateQueries({ queryKey: ['car', car.id] })
             qc.invalidateQueries({ queryKey: ['cars'] })
+            qc.invalidateQueries({ queryKey: ['pdd'] })
+            qc.invalidateQueries({ queryKey: ['home', 'pdd'] })
+            qc.setQueryData(['bookings', 'detail', booking.id], booking)
             navigate(`/app/bookings/${booking.id}`, { replace: true })
         },
-        onError: (e) => setServerError(errorMessage(e)),
+        onError: (e) => {
+            setServerError(errorMessage(e))
+            void availability.refetch()
+        },
     })
 
     function submit(e: FormEvent) {
@@ -156,6 +183,7 @@ function BookingForm({ car }: { car: Car }) {
             setServerError(err ?? 'Укажите дату и время начала и окончания')
             return
         }
+        if (!availability.isSuccess || unavailable) return
         create.mutate({ start: s, end: en })
     }
 
@@ -186,8 +214,8 @@ function BookingForm({ car }: { car: Car }) {
                         <fieldset>
                             <legend className="mb-2 text-sm font-medium text-fg">Начало</legend>
                             <div className="grid grid-cols-2 gap-3">
-                                <TextField id="start-date" label="Дата" type="date" min={todayIso()} value={startDate} onChange={(e) => changeStart(e.target.value, startTime)} />
-                                <TextField id="start-time" label="Время" type="time" step={900} value={startTime} onChange={(e) => changeStart(startDate, e.target.value)} />
+                                <TextField id="start-date" label="Дата" type="date" min={todayIso()} required value={startDate} error={fieldErrors.startDate} onChange={(e) => changeStart(e.target.value, startTime)} />
+                                <TextField id="start-time" label="Время" type="time" required value={startTime} error={fieldErrors.startTime} onChange={(e) => changeStart(startDate, e.target.value)} />
                             </div>
                         </fieldset>
 
@@ -199,7 +227,9 @@ function BookingForm({ car }: { car: Car }) {
                                     label="Дата"
                                     type="date"
                                     min={startDate || todayIso()}
+                                    required
                                     value={endDate}
+                                    error={fieldErrors.endDate}
                                     onChange={(e) => {
                                         setEndDate(e.target.value)
                                         setServerError(null)
@@ -209,8 +239,9 @@ function BookingForm({ car }: { car: Car }) {
                                     id="end-time"
                                     label="Время"
                                     type="time"
-                                    step={900}
+                                    required
                                     value={endTime}
+                                    error={fieldErrors.endTime}
                                     onChange={(e) => {
                                         setEndTime(e.target.value)
                                         setServerError(null)
@@ -235,9 +266,10 @@ function BookingForm({ car }: { car: Car }) {
                             </div>
                         </fieldset>
 
-                        {rangeError && (
-                            <p className="text-sm text-danger" aria-live="polite">
-                                {rangeError}
+                        {validRange && !unavailable && (
+                            <p className={`text-sm ${availability.isError ? 'text-danger' : 'text-muted'}`} role="status">
+                                {availability.isError ? errorMessage(availability.error)
+                                    : availability.isPending ? 'Проверяем, свободна ли машина…' : 'Машина доступна на выбранное время.'}
                             </p>
                         )}
                     </div>
@@ -267,12 +299,12 @@ function BookingForm({ car }: { car: Car }) {
                     )}
 
                     <div className="mt-4">
-                        <Button type="submit" loading={create.isPending} disabled={!!rangeError || unavailable}>
+                        <Button type="submit" loading={create.isPending} disabled={!validRange || !availability.isSuccess || unavailable}>
                             {create.isPending ? 'Отправляем…' : mode === 'instant' ? 'Забронировать' : 'Отправить заявку'}
                         </Button>
                     </div>
                     <p className="mt-3 text-xs text-muted">
-                        Итог считается при завершении поездки по фактическому времени: просроченные часы оплачиваются по тарифу ×1,5, скидка за тест ПДД
+                        Если машина свободна, поездку можно начать на 30 минут раньше. Итог считается по фактическому времени: просроченные часы оплачиваются по тарифу ×1,5, скидка за тест ПДД
                         учитывается автоматически.
                     </p>
                 </aside>

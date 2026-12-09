@@ -107,7 +107,7 @@ export interface Dashboard {
   users: { total: number; verified: number; partners: number; blocked: number; newInPeriod: number; activeRenters: number }
   cars: { approved: number; visible: number; hidden: number; pendingModeration: number }
   bookings: { total: number; byStatus: Record<string, number>; createdInPeriod: number }
-  finance: { totalCharged: number; platformCommission: number; partnerEarnings: number; paymentsCount: number }
+  finance: { totalCharged: number; totalRefunded: number; platformCommission: number; partnerEarnings: number; paymentsCount: number; includesSimulated: boolean }
   queues: DashboardQueues
   registrationsByDay: DayCount[]
   bookingsByDay: DayCount[]

@@ -4,37 +4,25 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, useNavigate } from 'react-router'
 import { authApi } from '../api'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError, errorMessage, requestFieldErrors } from '@/api/errors'
 import { Button } from '@/shared/ui/Button'
 import { Checkbox, PasswordField, TextField } from '@/shared/ui/fields'
 import { toast } from '@/shared/ui/toast'
-import { getAge, todayIso } from '@/shared/lib/date'
+import { getAge, isCalendarDate, todayIso } from '@/shared/lib/date'
+import { emailSchema, newPasswordSchema, phoneSchema } from '@/shared/lib/inputValidation'
 
-/**
- * Правила полей: лимиты из auth/dto/RegisterRequest.java бэка (имя/фамилия ≤100, email ≤254, телефон ≤30,
- * пароль 8–72, дата рождения в прошлом, возраст от 18). Правило «телефон начинается с +375» взято из макета,
- * бэк его не проверяет. Чекбокс согласия существует только на фронте: в API такого поля нет.
- */
 const schema = z.object({
   firstName: z.string().trim().min(1, 'Обязательное поле').max(100, 'Не больше 100 символов'),
   lastName: z.string().trim().min(1, 'Обязательное поле').max(100, 'Не больше 100 символов'),
-  email: z.string().trim().min(1, 'Обязательное поле').max(254, 'Не больше 254 символов').email('Введите корректный email'),
-  phone: z
-    .string()
-    .trim()
-    .min(1, 'Обязательное поле')
-    .max(30, 'Не больше 30 символов')
-    .refine((v) => v.replace(/\D/g, '').startsWith('375'), 'Введите белорусский номер (+375)')
-    .refine((v) => {
-      const n = v.replace(/\D/g, '').length
-      return n >= 11 && n <= 13
-    }, 'Введите корректный номер телефона'),
+  email: emailSchema,
+  phone: phoneSchema,
   birthDate: z
     .string()
-    .min(1, 'Обязательное поле')
+    .refine(isCalendarDate, 'Укажите корректную дату рождения')
     .refine((v) => getAge(v) >= 18, 'Вам должно быть не меньше 18 лет'),
-  password: z.string().min(1, 'Обязательное поле').min(8, 'Пароль должен быть от 8 до 72 символов').max(72, 'Пароль должен быть от 8 до 72 символов'),
-  terms: z.boolean().refine((v) => v, 'Необходимо принять условия'),
+  password: newPasswordSchema(8),
+  acceptedTerms: z.boolean().refine((checked) => checked, 'Примите условия использования'),
+  readPrivacy: z.boolean().refine((checked) => checked, 'Подтвердите ознакомление с политикой конфиденциальности'),
 })
 type FormValues = z.infer<typeof schema>
 
@@ -47,23 +35,24 @@ export default function RegisterPage() {
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { terms: false } })
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    mode: 'onTouched',
+    defaultValues: { acceptedTerms: false, readPrivacy: false },
+  })
 
-  async function onSubmit({ terms: _terms, ...values }: FormValues) {
+  async function onSubmit(values: FormValues) {
     try {
-      await authApi.register(values)
+      const { firstName, lastName, email, phone, birthDate, password } = values
+      await authApi.register({ firstName, lastName, email, phone, birthDate, password })
       navigate('/verify-email', { state: { email: values.email } })
     } catch (e) {
-      if (e instanceof ApiError) {
-        // Ошибки по полям, если бэк прислал fields: {имя поля: сообщение}
-        for (const [name, message] of Object.entries(e.fields ?? {})) {
-          if (name in values) setError(name as keyof FormValues, { message })
-        }
-        // 409 «Email уже зарегистрирован»
-        if (e.status === 409) setError('email', { message: e.message })
+      const fields = requestFieldErrors(e, ['firstName', 'lastName', 'email', 'phone', 'birthDate', 'password'])
+      for (const [name, message] of Object.entries(fields)) {
+        setError(name as keyof FormValues, { message })
       }
-      // 400 (возраст), 409 и 503 (письмо не отправилось): текст русский, показываем как есть
-      toast.error(errorMessage(e))
+      if (e instanceof ApiError && e.status === 409) setError('email', { message: e.message })
+      else if (!Object.keys(fields).length) toast.error(errorMessage(e))
     }
   }
 
@@ -75,32 +64,26 @@ export default function RegisterPage() {
       </div>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <TextField label="Имя" placeholder="Введите имя" autoComplete="given-name" error={errors.firstName?.message} {...register('firstName')} />
-          <TextField label="Фамилия" placeholder="Введите фамилию" autoComplete="family-name" error={errors.lastName?.message} {...register('lastName')} />
+          <TextField label="Имя" maxLength={100} autoComplete="given-name" error={errors.firstName?.message} {...register('firstName')} />
+          <TextField label="Фамилия" maxLength={100} autoComplete="family-name" error={errors.lastName?.message} {...register('lastName')} />
         </div>
-        <TextField label="Email" type="email" placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register('email')} />
-        <TextField label="Телефон" type="tel" placeholder="+375 XX XXX-XX-XX" autoComplete="tel" error={errors.phone?.message} {...register('phone')} />
+        <TextField label="Email" type="email" maxLength={254} placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register('email')} />
+        <TextField label="Телефон" type="tel" maxLength={30} placeholder="+375 29 123-45-67" autoComplete="tel" error={errors.phone?.message} {...register('phone')} />
         <TextField label="Дата рождения" type="date" max={maxBirthDate} autoComplete="bday" error={errors.birthDate?.message} {...register('birthDate')} />
         <PasswordField
           label="Пароль"
           placeholder="Введите пароль"
           autoComplete="new-password"
-          hint="Пароль должен быть от 8 до 72 символов."
+          hint="От 8 символов. Для кириллицы и эмодзи допустимая длина короче, чем для латиницы."
           error={errors.password?.message}
           {...register('password')}
         />
-        <div className="pt-1">
-          <Checkbox error={errors.terms?.message} {...register('terms')}>
-            Я принимаю{' '}
-            {/* TODO: страницы условий и политики пока не существуют */}
-            <a href="#" className="font-medium text-fg underline hover:opacity-80">
-              Условия использования
-            </a>{' '}
-            и{' '}
-            <a href="#" className="font-medium text-fg underline hover:opacity-80">
-              Политику конфиденциальности
-            </a>
-            .
+        <div className="space-y-3" role="group" aria-label="Документы HUTKA">
+          <Checkbox required error={errors.acceptedTerms?.message} {...register('acceptedTerms')}>
+            Я принимаю <Link to="/terms" target="_blank" rel="noopener" className="text-fg underline hover:opacity-80">условия использования</Link>.
+          </Checkbox>
+          <Checkbox required error={errors.readPrivacy?.message} {...register('readPrivacy')}>
+            Я ознакомлен(а) с <Link to="/privacy" target="_blank" rel="noopener" className="text-fg underline hover:opacity-80">политикой конфиденциальности</Link>.
           </Checkbox>
         </div>
         <div className="pt-2">

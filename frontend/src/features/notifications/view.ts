@@ -32,7 +32,7 @@ function carAndPeriod(p: Payload): string | undefined {
  * GroupTripService, AiChatService. Неизвестный тип показывается нейтрально, а не пропадает.
  * Общие для двух ролей типы (статус брони, спор, поддержка) ведут в тот кабинет, где открыт список.
  */
-export function notificationView(n: Pick<AppNotification, 'type' | 'payload'>, cabinet: Cabinet): NotificationView {
+export function notificationView(n: Pick<AppNotification, 'type' | 'payload'>, cabinet: Cabinet, isPartner: boolean): NotificationView {
   const p: Payload = n.payload ?? {}
   const base = cabinet === 'partner' ? '/partner' : '/app'
   const bookingId = str(p, 'bookingId')
@@ -62,11 +62,15 @@ export function notificationView(n: Pick<AppNotification, 'type' | 'payload'>, c
       const status = str(p, 'status')
       const reason = str(p, 'declineReason')
       let title = 'Статус брони изменён'
-      if (status === 'cancelled') title = reason ? 'Партнёр отклонил бронь' : 'Бронь отменена'
+      if (status === 'cancelled') title = bool(p, 'partnerDeclined') ? 'Партнёр отклонил бронь' : 'Бронь отменена'
       else if (status === 'pending' && bool(p, 'confirmed')) title = 'Бронь подтверждена'
       else if (status === 'active') title = 'Поездка началась'
       else if (status === 'finished') title = 'Поездка завершена'
       return { title, body: lines(carAndPeriod(p), reason && `Причина: ${reason}`), to: sharedBooking }
+    }
+    case 'booking_pickup_changed': {
+      const address = str(p, 'address')
+      return { title: 'Адрес получения машины изменился', body: lines(carAndPeriod(p), address), to: renterBooking }
     }
     case 'booking_request_expired':
       return { title: 'Заявка отклонена: время ответа истекло', body: carAndPeriod(p), to: sharedBooking }
@@ -99,7 +103,11 @@ export function notificationView(n: Pick<AppNotification, 'type' | 'payload'>, c
         to: '/partner/cars',
       }
     case 'car_rejected':
-      return { title: `${carQuoted} отклонена`, body: str(p, 'reason') && `Причина: ${str(p, 'reason')}`, to: '/partner/cars' }
+      return {
+        title: `${carQuoted} отклонена`,
+        body: str(p, 'reason') && `Причина: ${str(p, 'reason')}`,
+        to: isPartner ? '/partner/cars' : '/app/become-partner',
+      }
     case 'car_returned_to_catalog':
       return { title: `${carQuoted} возвращена в каталог`, to: '/partner/cars' }
     case 'car_hidden_by_admin':

@@ -1,9 +1,12 @@
 package com.hutka.backend.adminapi.service;
 
+import com.hutka.backend.adminapi.AdminActionType;
 import com.hutka.backend.adminapi.AdminUserRepository;
 import com.hutka.backend.adminapi.dto.AdminDisputeDetailResponse;
 import com.hutka.backend.adminapi.dto.AdminDisputeSummary;
 import com.hutka.backend.adminapi.dto.AdminPage;
+import com.hutka.backend.adminapi.dto.BlockDisputePartyRequest;
+import com.hutka.backend.adminapi.dto.RefundDisputeRequest;
 import com.hutka.backend.adminapi.dto.ResolveDisputeRequest;
 import com.hutka.backend.auth.User;
 import com.hutka.backend.booking.Booking;
@@ -15,10 +18,20 @@ import com.hutka.backend.car.enums.CarStatus;
 import com.hutka.backend.disputes.Dispute;
 import com.hutka.backend.disputes.DisputeRepository;
 import com.hutka.backend.disputes.DisputeRules;
+import com.hutka.backend.disputes.enums.DisputeDecision;
 import com.hutka.backend.disputes.enums.DisputeStatus;
 import com.hutka.backend.notifications.enums.NotificationType;
 import com.hutka.backend.notifications.service.NotificationService;
+import com.hutka.backend.payments.Payment;
+import com.hutka.backend.payments.PaymentRepository;
+import com.hutka.backend.payments.PaymentRules;
+import com.hutka.backend.payments.enums.PaymentKind;
+import com.hutka.backend.payments.enums.PaymentStatus;
+import com.hutka.backend.payments.gateway.PaymentGateway;
+import com.hutka.backend.payments.service.AdjustmentPaymentService;
+import com.hutka.backend.payments.service.PaymentService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -43,6 +56,7 @@ import java.util.stream.Collectors;
  * Раздел 16.6: очередь споров, карточка, решение и история решений. Спор открывает BookingDisputePort при эскалации
  * просрочки (6.3). Решение принимается под блокировками в порядке бронь → машина → спор (как в BookingService).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AdminDisputeService {
@@ -54,6 +68,12 @@ public class AdminDisputeService {
     private final CarRepository cars;
     private final AdminUserRepository users;
     private final NotificationService notifications;
+    private final PaymentRepository payments;
+    private final AdjustmentPaymentService adjustments;
+    private final PaymentService paymentService;
+    private final PaymentGateway gateway;
+    private final AdminActionService actionLog;
+    private final AdminUserDirectoryService userDirectory;
 
     // ---------------------------------------------------------------- очередь и история
 
@@ -105,6 +125,11 @@ public class AdminDisputeService {
                 .orElseThrow(() -> new IllegalStateException("Машина брони " + booking.getId() + " не найдена"));
         Map<UUID, User> userById = byId(users.findByIdIn(List.of(booking.getRenterId(), car.getPartnerId())), User::getId);
 
+        List<AdminDisputeDetailResponse.PaymentItem> money = payments.findByBookingIdOrderByCreatedAt(booking.getId()).stream()
+                .map(p -> new AdminDisputeDetailResponse.PaymentItem(p.getId(), p.getKind(), p.getStatus(), p.getAmount(),
+                        p.getCurrency(), p.getAttempts(), p.getFailureReason(), p.getCreatedAt(), p.getUpdatedAt(), p.isSimulated()))
+                .toList();
+
         return new AdminDisputeDetailResponse(dispute.getId(), dispute.getStatus(), dispute.getDecision(),
                 dispute.getDamageAmount(), dispute.getCreatedAt(), dispute.getResolvedAt(), dispute.getResolvedByAdminId(),
                 party(booking.getRenterId(), userById.get(booking.getRenterId())),
@@ -117,15 +142,16 @@ public class AdminDisputeService {
                         List.copyOf(booking.getPhotosBefore()), List.copyOf(booking.getPhotosAfter()),
                         booking.getPricePerHour(), booking.getPriceEstimate(), booking.getFinalPrice(),
                         booking.getDiscountAmount(), booking.getOverdueHours(), booking.getDeclineReason()),
-                timeline(dispute, booking));
+                timeline(dispute, booking), money, "fake".equals(gateway.providerName()), actionLog.forDispute(dispute.getId()));
     }
 
     // ---------------------------------------------------------------- решение
 
     /**
      * Раздел 16.6, 22.2: фиксирует вердикт (в чью пользу, признанная сумма ущерба) и возвращает машину из under_review
-     * в оборот независимо от исхода. Реальное удержание средств — после подключения платежей (раздел 15), сейчас
-     * решение хранится как вердикт. Обе стороны получают уведомление dispute_resolved.
+     * в оборот независимо от исхода. При partner_favor с суммой ущерба > 0 создаётся платёж
+     * damage_charge (в этой же транзакции), который исполняется после коммита (AdjustmentListener): ущерб списывается
+     * с арендатора и начисляется партнёру. Обе стороны получают уведомление dispute_resolved.
      *
      * Статус брони не меняется: если арендатор ещё не вернул машину, он по-прежнему может завершить поездку обычным finish.
      */
@@ -161,6 +187,12 @@ public class AdminDisputeService {
             car.setStatus(hasOtherPending ? CarStatus.reserved : CarStatus.available);
         }
 
+        if (damage.signum() > 0) {
+            adjustments.scheduleDamage(booking.getId(), car.getPartnerId(), booking.getRenterId(), damage);
+        }
+        actionLog.record(adminId, AdminActionType.dispute_resolved, disputeId, booking.getId(), null, damage,
+                request.decision().name());
+
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("disputeId", dispute.getId().toString());
         payload.put("bookingId", booking.getId().toString());
@@ -172,6 +204,85 @@ public class AdminDisputeService {
         notifications.send(car.getPartnerId(), NotificationType.dispute_resolved, payload);
 
         return get(disputeId);
+    }
+
+    // ---------------------------------------------------------------- деньги после решения
+
+    /**
+     * Возврат арендатору по спору, решённому в его пользу. Отдельное действие, а не часть resolve: спор по просрочке
+     * открывается, пока машина ещё не возвращена, и списания за поездку на момент вердикта обычно нет — возвращать можно
+     * только после него. Создаёт платёж refund; исполняется после коммита.
+     */
+    @Transactional
+    public void refund(UUID adminId, UUID disputeId, RefundDisputeRequest request) {
+        BigDecimal amount;
+        try {
+            amount = DisputeRules.normalizeRefund(request.amount());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        Dispute dispute = disputes.findById(disputeId).orElseThrow(AdminDisputeService::disputeNotFound);
+        if (dispute.getStatus() != DisputeStatus.resolved || dispute.getDecision() != DisputeDecision.renter_favor) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Возврат возможен только по спору, решённому в пользу арендатора");
+        }
+        adjustments.scheduleRefund(dispute.getBookingId(), amount);
+        actionLog.record(adminId, AdminActionType.dispute_refund, disputeId, dispute.getBookingId(), null, amount, null);
+        log.info("Администратор {} оформил возврат {} по спору {} (бронь {})", adminId, amount, disputeId, dispute.getBookingId());
+    }
+
+    /**
+     * Ручной повтор неуспешных платежей брони спора (после исчерпания автоповторов PaymentSweeper): failed и «зависшие»
+     * pending. Исполняется синхронно; результат виден в карточке. Не транзакционный: транзакции — внутри платёжных сервисов.
+     */
+    public void retryPayments(UUID adminId, UUID disputeId) {
+        UUID bookingId = disputes.findBookingIdById(disputeId).orElseThrow(AdminDisputeService::disputeNotFound);
+        Instant stale = Instant.now().minus(PaymentRules.RETRY_STEP);
+        List<Payment> toRetry = payments.findByBookingIdOrderByCreatedAt(bookingId).stream()
+                .filter(p -> p.getStatus() == PaymentStatus.failed
+                        || (p.getStatus() == PaymentStatus.pending && p.getUpdatedAt().isBefore(stale)))
+                .toList();
+        if (toRetry.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Нет неуспешных платежей, которые можно повторить");
+        }
+        // запись до исполнения: сам факт ручного повтора важен, даже если шлюз снова откажет
+        actionLog.record(adminId, AdminActionType.payments_retry, disputeId, bookingId, null, null,
+                toRetry.stream().map(p -> p.getKind().name()).collect(Collectors.joining(",")));
+        for (Payment p : toRetry) {
+            log.info("Администратор {} повторяет платёж {} ({}) по спору {}", adminId, p.getId(), p.getKind(), disputeId);
+            if (p.getKind() == PaymentKind.trip_charge) {
+                paymentService.charge(bookingId);
+            } else {
+                adjustments.execute(p.getId());
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- блокировка стороны спора
+
+    /**
+     * Блокирует арендатора брони или партнёра-владельца машины прямо из карточки спора. Это отдельное действие, а не часть
+     * resolve: если сторона уже заблокирована, блокировка отвечает 409, и откатывать из-за этого вердикт нельзя. Доступно
+     * и по открытому, и по решённому спору. Саму блокировку (причина, гашение сессий после коммита) делает
+     * AdminUserDirectoryService.block, поэтому поведение то же, что у POST /admin/users/{id}/block.
+     */
+    @Transactional
+    public void blockParty(UUID adminId, UUID disputeId, BlockDisputePartyRequest request) {
+        Dispute dispute = disputes.findById(disputeId).orElseThrow(AdminDisputeService::disputeNotFound);
+        Booking booking = bookings.findById(dispute.getBookingId())
+                .orElseThrow(() -> new IllegalStateException("Бронь спора " + disputeId + " не найдена"));
+        UUID userId;
+        if (request.party() == BlockDisputePartyRequest.Side.renter) {
+            userId = booking.getRenterId();
+        } else {
+            userId = cars.findById(booking.getCarId())
+                    .orElseThrow(() -> new IllegalStateException("Машина брони " + booking.getId() + " не найдена"))
+                    .getPartnerId();
+        }
+        userDirectory.block(adminId, userId, request.reason());
+        actionLog.record(adminId, AdminActionType.user_blocked, disputeId, booking.getId(), userId, null,
+                request.reason().trim());
+        log.info("Администратор {} заблокировал {} {} по спору {}", adminId, request.party(), userId, disputeId);
     }
 
     // ---------------------------------------------------------------- внутреннее
@@ -196,8 +307,8 @@ public class AdminDisputeService {
 
     private static AdminDisputeDetailResponse.Party party(UUID id, User user) {
         return user == null
-                ? new AdminDisputeDetailResponse.Party(id, null, null, null)
-                : new AdminDisputeDetailResponse.Party(id, name(user), user.getEmail(), user.getPhone());
+                ? new AdminDisputeDetailResponse.Party(id, null, null, null, false)
+                : new AdminDisputeDetailResponse.Party(id, name(user), user.getEmail(), user.getPhone(), user.isBlocked());
     }
 
     private static String name(User user) {

@@ -15,6 +15,10 @@ public interface BookingNotifier {
     /** Статус изменился (подтверждена, отклонена, отменена, начата, завершена). */
     void statusChanged(Booking booking, Car car);
 
+    void partnerDeclined(Booking booking, Car car);
+
+    void pickupChanged(Booking booking, Car car);
+
     /** Раздел 6.1: заявка Request to Book автоматически отклонена — партнёр не ответил за 6 часов. */
     void requestExpired(Booking booking, Car car);
 

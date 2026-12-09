@@ -1,7 +1,7 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { ChevronDown, Search, X } from 'lucide-react'
 import type { FuelType, Transmission } from '@/shared/types/car'
-import { normalizePriceRange, type CatalogFilters, type SortKey, type View } from '../filters'
+import { normalizePriceRange, parseFilterPrice, type CatalogFilters, type SortKey, type View } from '../filters'
 import { FUEL_LABEL, TRANSMISSION_LABEL } from '../labels'
 
 const chipBase = 'h-9 shrink-0 rounded-full border px-3.5 text-sm transition-colors'
@@ -122,7 +122,7 @@ function SearchInput({ initial, onCommit }: { initial: string; onCommit: (q: str
         type="search"
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder="Марка или модель"
+        placeholder="Марка или модель, например Kia Rio"
         aria-label="Поиск по марке и модели"
         className="h-11 w-full rounded-full border border-line bg-surface pl-10 pr-10 text-sm text-fg placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary [&::-webkit-search-cancel-button]:hidden"
       />
@@ -154,9 +154,9 @@ function SelectChip({ label, value, active, options, onChange }: SelectChipProps
     <div className={`relative inline-flex items-center gap-1.5 whitespace-nowrap ${chipBase} ${active ? chipOn : chipOff} ${chipFocus}`}>
       <span className="pointer-events-none">{current}</span>
       <ChevronDown className={`pointer-events-none size-4 ${active ? 'text-accent-fg' : 'text-muted'}`} aria-hidden />
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0">
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer bg-surface text-fg opacity-0 [color-scheme:light]">
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} className="bg-surface text-fg">
             {o.label}
           </option>
         ))}
@@ -169,31 +169,42 @@ function SelectChip({ label, value, active, options, onChange }: SelectChipProps
 function PriceRange({ min, max, onCommit }: { min?: number; max?: number; onCommit: (min?: number, max?: number) => void }) {
   const [from, setFrom] = useState(min !== undefined ? String(min) : '')
   const [to, setTo] = useState(max !== undefined ? String(max) : '')
+  const [checked, setChecked] = useState(false)
+  const id = useId()
   const active = min !== undefined || max !== undefined
+  const low = parseFilterPrice(from)
+  const high = parseFilterPrice(to)
+  const invalidFrom = from.trim() !== '' && low === undefined
+  const invalidTo = to.trim() !== '' && high === undefined
+  const error = checked && (invalidFrom || invalidTo)
 
-  const toNumber = (v: string) => {
-    const n = Number(v.replace(',', '.'))
-    return v.trim() !== '' && Number.isFinite(n) && n > 0 ? n : undefined
-  }
   const commit = () => {
+    setChecked(true)
+    if (invalidFrom || invalidTo) return
     // перепутанные границы меняем местами и показываем это в полях
-    const { minPrice, maxPrice } = normalizePriceRange(toNumber(from), toNumber(to))
+    const { minPrice, maxPrice } = normalizePriceRange(low, high)
     setFrom(minPrice !== undefined ? String(minPrice) : '')
     setTo(maxPrice !== undefined ? String(maxPrice) : '')
     if (minPrice !== min || maxPrice !== max) onCommit(minPrice, maxPrice)
   }
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') commit()
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      commit()
+    }
   }
   // на тёмной плашке (фильтр включён) подсказка «от/до» должна оставаться читаемой
   const inputClass = `w-12 bg-transparent text-center text-sm focus:outline-none ${active ? 'placeholder:text-accent-fg/70' : 'placeholder:text-muted'}`
 
   return (
-    <div role="group" aria-label="Цена за час, BYN" className={`${chipBase} flex items-center gap-1 ${active ? chipOn : chipOff} ${chipFocus}`}>
-      <span className={active ? 'text-accent-fg' : 'text-muted'}>Цена</span>
-      <input inputMode="decimal" aria-label="Цена от, BYN в час" placeholder="от" value={from} onChange={(e) => setFrom(e.target.value)} onBlur={commit} onKeyDown={onKey} className={inputClass} />
-      <span aria-hidden>–</span>
-      <input inputMode="decimal" aria-label="Цена до, BYN в час" placeholder="до" value={to} onChange={(e) => setTo(e.target.value)} onBlur={commit} onKeyDown={onKey} className={inputClass} />
+    <div role="group" aria-label="Цена за час, BYN" className="shrink-0">
+      <div className={`${chipBase} flex items-center gap-1 ${active ? chipOn : chipOff} ${chipFocus}`}>
+        <span className={active ? 'text-accent-fg' : 'text-muted'}>Цена</span>
+        <input inputMode="decimal" aria-label="Цена от, BYN в час" aria-invalid={checked && invalidFrom} aria-describedby={error ? id : undefined} placeholder="от" value={from} onChange={(e) => setFrom(e.target.value)} onBlur={commit} onKeyDown={onKey} className={`${inputClass} aria-invalid:text-danger`} />
+        <span aria-hidden>–</span>
+        <input inputMode="decimal" aria-label="Цена до, BYN в час" aria-invalid={checked && invalidTo} aria-describedby={error ? id : undefined} placeholder="до" value={to} onChange={(e) => setTo(e.target.value)} onBlur={commit} onKeyDown={onKey} className={`${inputClass} aria-invalid:text-danger`} />
+      </div>
+      {error && <p id={id} role="alert" className="mt-1 text-xs text-danger">Введите цену больше 0</p>}
     </div>
   )
 }

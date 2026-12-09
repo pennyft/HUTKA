@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { errorMessage } from '@/api/errors'
+import { errorMessage, requestFieldErrors } from '@/api/errors'
 import { Button } from '@/shared/ui/Button'
 import { TextField } from '@/shared/ui/fields'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -12,7 +12,7 @@ import { cardProblem, formatCardInput, holderProblem } from '../payoutsLogic'
  * для смены нужно ввести номер заново. Номер 16–19 цифр (пробелы и дефисы допустимы), имя 2–100 символов: буквы, пробел, точка, апостроф, дефис.
  */
 export default function PartnerPayoutDetailsPage() {
-    const { data, isPending, isError, error, refetch } = useBankDetails()
+    const { data, isPending, error, refetch } = useBankDetails()
     const save = useSaveBankDetails()
     const [editing, setEditing] = useState(false)
     const [card, setCard] = useState('')
@@ -24,11 +24,17 @@ export default function PartnerPayoutDetailsPage() {
         const next = { card: cardProblem(card) ?? undefined, holder: holderProblem(holder) ?? undefined }
         setErrors(next)
         if (next.card || next.holder) return
-        save.mutate({ cardNumber: card, holderName: holder.trim() }, { onSuccess: () => { setEditing(false); setCard('') } })
+        save.mutate({ cardNumber: card, holderName: holder.trim() }, {
+            onSuccess: () => { setEditing(false); setCard('') },
+            onError: (e) => {
+                const fields = requestFieldErrors(e, ['cardNumber', 'holderName'])
+                setErrors({ card: fields.cardNumber, holder: fields.holderName })
+            },
+        })
     }
 
     if (isPending) return <div className="mx-auto max-w-xl px-4 pt-6"><Skeleton className="h-48 rounded-3xl" aria-hidden /></div>
-    if (isError) {
+    if (!data) {
         return (
             <div className="mx-auto max-w-xl px-4 pb-10 pt-6">
                 <div className="rounded-3xl border border-line bg-surface p-8">
@@ -74,8 +80,8 @@ export default function PartnerPayoutDetailsPage() {
             {showForm && (
                 <form onSubmit={submit} noValidate className="space-y-4 rounded-3xl border border-line bg-surface p-5">
                     <h2 className="font-bold text-fg">{data.present ? 'Новые реквизиты' : 'Добавьте карту'}</h2>
-                    <TextField label="Номер карты" inputMode="numeric" autoComplete="cc-number" value={card} onChange={(e) => setCard(formatCardInput(e.target.value))} error={errors.card} hint="От 16 до 19 цифр" />
-                    <TextField label="Имя держателя" autoComplete="cc-name" maxLength={100} value={holder} onChange={(e) => setHolder(e.target.value)} error={errors.holder} hint="Как на карте, буквами" />
+                    <TextField label="Номер карты" inputMode="numeric" autoComplete="cc-number" value={card} onChange={(e) => { setCard(formatCardInput(e.target.value)); setErrors((old) => ({ ...old, card: undefined })) }} onBlur={() => card && setErrors((old) => ({ ...old, card: cardProblem(card) ?? undefined }))} error={errors.card} hint="От 16 до 19 цифр." placeholder="4111 1111 1111 1111" />
+                    <TextField label="Имя держателя" autoComplete="cc-name" maxLength={100} value={holder} onChange={(e) => { setHolder(e.target.value); setErrors((old) => ({ ...old, holder: undefined })) }} onBlur={() => holder && setErrors((old) => ({ ...old, holder: holderProblem(holder) ?? undefined }))} error={errors.holder} hint="Укажите имя как на карте." placeholder="ANNA IVANOVA" />
                     {save.isError && (
                         <p role="alert" className="rounded-xl border border-danger/40 bg-surface-2 p-3 text-sm text-fg">
                             {errorMessage(save.error)}

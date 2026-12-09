@@ -65,6 +65,9 @@ public class Payout {
     @Column(nullable = false)
     private int attempts;
 
+    @Column(length = 20)
+    private String provider;
+
     @Column(name = "provider_ref", length = 100)
     private String providerRef;
 
@@ -79,6 +82,10 @@ public class Payout {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    public boolean isSimulated() {
+        return "fake".equals(provider);
+    }
 
     @PrePersist
     void prePersist() {

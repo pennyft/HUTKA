@@ -3,11 +3,13 @@ package com.hutka.backend.booking.service;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Точка подключения пакета pddtest (раздел 5.3). Реализация — pddtest.service.PddDiscountService.
- * Атомарно проверяет, есть ли у пользователя скидка, действовавшая в момент СОЗДАНИЯ брони, и «сжигает» её.
- * Возвращает true, если скидка применена к этой брони.
- */
 public interface PddDiscountPort {
-    boolean consumeDiscount(UUID userId, UUID bookingId, Instant bookingCreatedAt);
+    /** Reserves an eligible discount in the booking creation transaction. */
+    boolean reserveDiscount(UUID userId, UUID bookingId, Instant bookingCreatedAt);
+
+    /** Returns whether this booking had a discount reserved at creation. */
+    boolean consumeDiscount(UUID bookingId, Instant finishedAt);
+
+    /** Releases an unused reservation without changing its original validity period. */
+    void releaseDiscount(UUID bookingId);
 }

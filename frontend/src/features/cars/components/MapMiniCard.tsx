@@ -23,6 +23,7 @@ export function MapMiniCard({ car, onClose }: Props) {
             <p className="truncate font-bold text-fg">
               {car.make} {car.model}
             </p>
+            <p className="truncate text-xs text-muted" title={car.address}>{car.address}</p>
             <p className="flex items-center gap-1.5 truncate text-xs text-muted">
               {car.ratingAvg && car.ratingAvg > 0 ? (
                 <span className="inline-flex items-center gap-0.5">

@@ -18,6 +18,20 @@ public final class DisputeRules {
 
     private DisputeRules() {}
 
+    /** Сумма возврата арендатору (отдельное действие после решения в его пользу): больше нуля, до 2 знаков, в пределах колонки. */
+    public static BigDecimal normalizeRefund(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Укажите сумму возврата больше нуля");
+        }
+        if (amount.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Сумма возврата — не более двух знаков после запятой");
+        }
+        if (amount.compareTo(MAX_DAMAGE) > 0) {
+            throw new IllegalArgumentException("Сумма возврата слишком велика");
+        }
+        return amount.setScale(2);
+    }
+
     /** @return сумма ущерба для сохранения, всегда со scale = 2 */
     public static BigDecimal normalizeDamage(DisputeDecision decision, BigDecimal damageAmount) {
         if (decision == null) {

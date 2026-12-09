@@ -9,6 +9,7 @@ import { BOOKING_STATUS_LABEL } from '../bookings/logic'
 import { Pager } from '../components/Pager'
 import { Pill } from '../components/Pills'
 import { useAdminDisputes } from '../disputes/hooks'
+import { useAdminPageCorrection } from '../hooks'
 import { DECISION_LABEL, DISPUTE_TABS, parseDisputeTab } from '../disputes/logic'
 
 /**
@@ -21,6 +22,7 @@ export default function AdminDisputesPage() {
     const pageParam = Number(sp.get('page'))
     const page = Number.isInteger(pageParam) && pageParam >= 1 ? pageParam - 1 : 0
     const list = useAdminDisputes(tab, page)
+    useAdminPageCorrection(page, list.data?.total, list.isPlaceholderData)
     const items = list.data?.items ?? []
     const go = (t: string, p = 0) => setSp({ ...(t === 'open' ? {} : { tab: t }), ...(p > 0 ? { page: String(p + 1) } : {}) }, { replace: true })
 
@@ -49,7 +51,7 @@ export default function AdminDisputesPage() {
                             <Skeleton key={i} className="h-24 rounded-3xl" />
                         ))}
                     </div>
-                ) : list.isError ? (
+                ) : list.isError && !list.data ? (
                     <div className="rounded-3xl border border-line bg-surface p-8">
                         <h2 className="text-lg font-bold text-fg">Не удалось загрузить споры</h2>
                         <p className="mt-1 text-sm text-muted">{errorMessage(list.error)}</p>
@@ -69,7 +71,7 @@ export default function AdminDisputesPage() {
                         <ul className="space-y-3">
                             {items.map((d) => (
                                 <li key={d.id}>
-                                    <Link to={`/admin/disputes/${d.id}`} className="block rounded-3xl border border-line bg-surface p-4 transition-colors hover:bg-surface-2">
+                                    <Link to={{ pathname: `/admin/disputes/${d.id}`, search: sp.toString() }} className="block rounded-3xl border border-line bg-surface p-4 transition-colors hover:bg-surface-2">
                                         <div className="flex flex-wrap items-start justify-between gap-2">
                                             <p className="font-semibold text-fg">{d.car ?? 'Автомобиль'}</p>
                                             <span className="flex flex-wrap gap-1.5">

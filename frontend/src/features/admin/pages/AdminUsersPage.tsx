@@ -9,7 +9,7 @@ import { Skeleton } from '@/shared/ui/Skeleton'
 import { ADMIN_PAGE_SIZE } from '../api'
 import { Pager } from '../components/Pager'
 import { Pill, VerificationPill } from '../components/Pills'
-import { useAdminUsers } from '../hooks'
+import { useAdminPageCorrection, useAdminUsers } from '../hooks'
 import { fullName, parseUserFilters, userFiltersToParams, userFiltersToQuery } from '../logic'
 import type { UserFilters } from '../types'
 import { useDebounced } from '../useDebounced'
@@ -24,6 +24,7 @@ export default function AdminUsersPage() {
     const [search, setSearch] = useState(filters.q)
     const debounced = useDebounced(search)
     const list = useAdminUsers(userFiltersToQuery(filters))
+    useAdminPageCorrection(filters.page, list.data?.total, list.isPlaceholderData)
 
     const update = (patch: Partial<UserFilters>) => setSp(userFiltersToParams({ ...filters, page: 0, ...patch }), { replace: true })
 
@@ -51,8 +52,9 @@ export default function AdminUsersPage() {
                             id="user-search"
                             type="search"
                             value={search}
+                            maxLength={254}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Имя, фамилия, email или телефон"
+                            placeholder="Имя, email или телефон"
                             className="w-full rounded-xl border border-line bg-surface py-3 pl-9 pr-3 text-sm text-fg placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
                         />
                     </div>
@@ -74,7 +76,7 @@ export default function AdminUsersPage() {
                     <option value="no">Не заблокированные</option>
                 </SelectField>
                 <div className="flex items-end">
-                    <Button variant="outline" onClick={() => setSp({}, { replace: true })} className="sm:w-auto">
+                    <Button variant="outline" onClick={() => { setSearch(''); setSp({}, { replace: true }) }} className="sm:w-auto">
                         Сбросить
                     </Button>
                 </div>
@@ -87,7 +89,7 @@ export default function AdminUsersPage() {
                             <Skeleton key={i} className="h-14 rounded-2xl" />
                         ))}
                     </div>
-                ) : list.isError ? (
+                ) : list.isError && !list.data ? (
                     <div className="rounded-3xl border border-line bg-surface p-8">
                         <h2 className="text-lg font-bold text-fg">Не удалось загрузить пользователей</h2>
                         <p className="mt-1 text-sm text-muted">{errorMessage(list.error)}</p>
@@ -117,7 +119,7 @@ export default function AdminUsersPage() {
                                 {items.map((u) => (
                                     <tr key={u.id} className="transition-colors hover:bg-surface-2">
                                         <td className="px-4 py-3">
-                                            <Link to={`/admin/users/${u.id}`} className="font-semibold text-fg hover:underline">
+                                            <Link to={{ pathname: `/admin/users/${u.id}`, search: sp.toString() }} className="font-semibold text-fg hover:underline">
                                                 {fullName(u)}
                                             </Link>
                                         </td>

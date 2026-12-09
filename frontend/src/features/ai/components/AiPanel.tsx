@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react'
 import { Send, X } from 'lucide-react'
 import { useAiSend } from '../hooks'
 import { MESSAGE_MAX, STARTERS } from '../logic'
 import { useAiStore } from '../store'
-import type { AiCabinet } from '../types'
 import { AiMessage } from './AiMessage'
 
 /**
  * Окно помощника. На телефоне занимает весь экран, на компьютере окно в правом нижнем углу. Лента сама прокручивается
  * к последнему сообщению. Enter отправляет, Shift+Enter переносит строку, Esc закрывает окно.
  */
-export function AiPanel({ cabinet, onClose, onNavigate }: { cabinet: AiCabinet; onClose: () => void; onNavigate: () => void }) {
+export function AiPanel({ onClose, onNavigate }: { onClose: () => void; onNavigate: () => void }) {
   const entries = useAiStore((s) => s.entries)
   const { send, retry, pending } = useAiSend()
-  const [text, setText] = useState('')
+  const text = useAiStore((s) => s.draft)
+  const setText = useAiStore((s) => s.setDraft)
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -68,7 +68,7 @@ export function AiPanel({ cabinet, onClose, onNavigate }: { cabinet: AiCabinet; 
           </div>
         )}
         {entries.map((entry) => (
-          <AiMessage key={entry.id} entry={entry} cabinet={cabinet} onRetry={retry} onNavigate={onNavigate} />
+          <AiMessage key={entry.id} entry={entry} onRetry={retry} onNavigate={onNavigate} />
         ))}
         {pending && (
           <p className="inline-block animate-pulse rounded-2xl rounded-bl-md border border-line bg-surface px-3.5 py-2 text-sm text-muted">Помощник печатает…</p>
@@ -89,7 +89,7 @@ export function AiPanel({ cabinet, onClose, onNavigate }: { cabinet: AiCabinet; 
             onKeyDown={onKeyDown}
             maxLength={MESSAGE_MAX}
             rows={1}
-            placeholder="Спросите о чём угодно"
+            placeholder="Например, как продлить аренду?"
             className="max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-sm text-fg placeholder:text-muted [field-sizing:content] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <button

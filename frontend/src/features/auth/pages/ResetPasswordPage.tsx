@@ -8,19 +8,11 @@ import { ApiError, errorMessage } from '@/api/errors'
 import { Button } from '@/shared/ui/Button'
 import { PasswordField } from '@/shared/ui/fields'
 import { toast } from '@/shared/ui/toast'
+import { newPasswordSchema } from '@/shared/lib/inputValidation'
 
-/**
- * Лимиты: на бэке для newPassword только минимум 8 (auth/dto/ResetPasswordRequest.java), максимума нет.
- * Верхняя граница 72 взята из регистрации, чтобы правила пароля были одинаковыми. Поле «повторите пароль»
- * существует только на фронте.
- */
 const schema = z
   .object({
-    newPassword: z
-      .string()
-      .min(1, 'Обязательное поле')
-      .min(8, 'Пароль должен быть от 8 до 72 символов')
-      .max(72, 'Пароль должен быть от 8 до 72 символов'),
+    newPassword: newPasswordSchema(8),
     confirm: z.string().min(1, 'Повторите пароль'),
   })
   .refine((v) => v.newPassword === v.confirm, { path: ['confirm'], message: 'Пароли не совпадают' })
@@ -41,7 +33,7 @@ export default function ResetPasswordPage() {
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) })
+  } = useForm<FormValues>({ resolver: zodResolver(schema), mode: 'onTouched' })
 
   if (!token) {
     return <InvalidLink text="В ссылке нет токена. Откройте ссылку из письма целиком или запросите новую." />
@@ -77,7 +69,7 @@ export default function ResetPasswordPage() {
           label="Новый пароль"
           placeholder="Введите новый пароль"
           autoComplete="new-password"
-          hint="Пароль должен быть от 8 до 72 символов."
+          hint="От 8 символов. Для кириллицы и эмодзи допустимая длина короче, чем для латиницы."
           error={errors.newPassword?.message}
           {...register('newPassword')}
         />

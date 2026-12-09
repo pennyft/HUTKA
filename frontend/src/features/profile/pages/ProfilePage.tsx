@@ -9,6 +9,7 @@ import { useMe } from '@/features/auth/hooks'
 import { useAuthStore } from '@/features/auth/store'
 import type { User, VerificationStatus } from '@/features/auth/types'
 import { ApiError, errorMessage } from '@/api/errors'
+import { phoneSchema } from '@/shared/lib/inputValidation'
 import { Button } from '@/shared/ui/Button'
 import { Loading } from '@/shared/ui/Loading'
 import { TextField } from '@/shared/ui/fields'
@@ -17,23 +18,14 @@ import { useState } from 'react'
 
 /**
  * Лимиты из auth/dto/UpdateProfileRequest.java: имя и фамилия ≤100, телефон ≤30. Пустые значения бэк отклоняет
- * (400 «… не может быть пустым»). Правило +375 то же, что в регистрации: оно из макета, бэк его не проверяет.
+ * (400 «… не может быть пустым»). Формат телефона такой же, как при регистрации.
  */
-const schema = z.object({
+const schema = (savedPhone: string) => z.object({
   firstName: z.string().trim().min(1, 'Обязательное поле').max(100, 'Не больше 100 символов'),
   lastName: z.string().trim().min(1, 'Обязательное поле').max(100, 'Не больше 100 символов'),
-  phone: z
-    .string()
-    .trim()
-    .min(1, 'Обязательное поле')
-    .max(30, 'Не больше 30 символов')
-    .refine((v) => v.replace(/\D/g, '').startsWith('375'), 'Введите белорусский номер (+375)')
-    .refine((v) => {
-      const n = v.replace(/\D/g, '').length
-      return n >= 11 && n <= 13
-    }, 'Введите корректный номер телефона'),
+  phone: z.union([z.literal(savedPhone), phoneSchema], { error: 'Введите корректный номер телефона' }),
 })
-type FormValues = z.infer<typeof schema>
+type FormValues = z.infer<ReturnType<typeof schema>>
 
 const STATUS_LABEL: Record<VerificationStatus, string> = {
   unverified: 'Не подтверждено',
@@ -57,9 +49,9 @@ const cardClass = 'rounded-3xl border border-line bg-surface p-6'
 
 /** B2. Профиль: GET /users/me, PATCH /users/me, смена пароля через POST /auth/forgot-password, выход. */
 export default function ProfilePage() {
-  const { data: me, isLoading, isError, error } = useMe()
+  const { data: me, isLoading, error } = useMe()
   if (isLoading) return <Loading />
-  if (isError || !me) return <p className="p-6 text-danger">{errorMessage(error)}</p>
+  if (!me) return <p className="p-6 text-danger">{errorMessage(error)}</p>
 
   return (
     <section className="mx-auto max-w-2xl space-y-5 p-6">
@@ -73,21 +65,30 @@ export default function ProfilePage() {
 
 function ProfileForm({ me }: { me: User }) {
   const qc = useQueryClient()
+  const [savedPhone, setSavedPhone] = useState(me.phone)
   const {
     register,
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isSubmitting, isDirty },
+    formState: { errors, isSubmitting, isDirty, dirtyFields },
   } = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(schema(savedPhone)),
+    mode: 'onTouched',
     defaultValues: { firstName: me.firstName, lastName: me.lastName, phone: me.phone },
   })
 
   async function onSubmit(values: FormValues) {
+    const body = {
+      firstName: dirtyFields.firstName ? values.firstName : undefined,
+      lastName: dirtyFields.lastName ? values.lastName : undefined,
+      phone: dirtyFields.phone ? values.phone : undefined,
+    }
+    if (Object.values(body).every((value) => value === undefined)) return
     try {
-      const updated = await profileApi.updateMe(values)
+      const updated = await profileApi.updateMe(body)
       qc.setQueryData(['me'], updated)
+      setSavedPhone(updated.phone)
       reset({ firstName: updated.firstName, lastName: updated.lastName, phone: updated.phone })
       toast.success('Данные сохранены.')
     } catch (e) {
@@ -107,7 +108,7 @@ function ProfileForm({ me }: { me: User }) {
         <TextField label="Имя" autoComplete="given-name" error={errors.firstName?.message} {...register('firstName')} />
         <TextField label="Фамилия" autoComplete="family-name" error={errors.lastName?.message} {...register('lastName')} />
       </div>
-      <TextField label="Телефон" type="tel" autoComplete="tel" error={errors.phone?.message} {...register('phone')} />
+      <TextField label="Телефон" type="tel" autoComplete="tel" placeholder="+375 29 123-45-67" error={errors.phone?.message} {...register('phone')} />
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <TextField label="Email" value={me.email} readOnly disabled hint="Email изменить нельзя." />
         <TextField label="Дата рождения" value={formatIsoDate(me.birthDate)} readOnly disabled hint="Дату рождения изменить нельзя." />

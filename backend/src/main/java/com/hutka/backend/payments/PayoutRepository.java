@@ -28,6 +28,10 @@ public interface PayoutRepository extends JpaRepository<Payout, UUID> {
 
     Page<Payout> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
+    boolean existsByProvider(String provider);
+
+    boolean existsByPartnerIdAndStatusAndProvider(UUID partnerId, PayoutStatus status, String provider);
+
     /** Сумма выплат партнёру в статусе — для «ожидает перечисления» (10.6). */
     @Query("select coalesce(sum(p.amount), 0) from Payout p where p.partnerId = :partnerId and p.status = :status")
     BigDecimal sumByPartnerAndStatus(@Param("partnerId") UUID partnerId, @Param("status") PayoutStatus status);

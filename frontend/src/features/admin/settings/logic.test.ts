@@ -22,6 +22,7 @@ describe('настройки', () => {
     expect(settingsProblems({ commissionPercent: '10', minRatingThreshold: '5,01', minRatingsCount: '3' }).minRatingThreshold).toBeDefined()
     expect(settingsProblems({ commissionPercent: '10', minRatingThreshold: '5', minRatingsCount: '0' }).minRatingsCount).toBeDefined()
     expect(settingsProblems({ commissionPercent: '10', minRatingThreshold: '5', minRatingsCount: '2,5' }).minRatingsCount).toBeDefined()
+    expect(settingsProblems({ ...toValues(orig), minRatingsCount: '2147483648' }).minRatingsCount).toBeDefined()
   })
   it('в запрос уходит только изменённое, пустой запрос распознаётся', () => {
     expect(isEmptyBody(buildSettingsBody(orig, toValues(orig)))).toBe(true)

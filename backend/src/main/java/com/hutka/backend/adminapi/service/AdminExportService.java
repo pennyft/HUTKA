@@ -63,14 +63,14 @@ public class AdminExportService {
         long total = payments.countByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(PaymentStatus.succeeded, from, to);
         requireWithinLimit(total);
         csv.append(CsvFormat.row(List.of("booking_id", "partner_id", "renter_id", "charged_at", "amount",
-                "commission_percent", "commission_amount", "partner_amount", "currency")));
+                "commission_percent", "commission_amount", "partner_amount", "currency", "kind", "simulated")));
         for (int page = 0; ; page++) {
             Page<Payment> chunk = payments.findByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
                     PaymentStatus.succeeded, from, to, PageRequest.of(page, PAGE));
             for (Payment p : chunk.getContent()) {
                 csv.append(CsvFormat.row(Arrays.asList(p.getBookingId(), p.getPartnerId(), p.getRenterId(),
                         p.getCreatedAt(), p.getAmount(), p.getCommissionPercent(), p.getCommissionAmount(),
-                        p.getPartnerAmount(), p.getCurrency())));
+                        p.getPartnerAmount(), p.getCurrency(), p.getKind(), p.isSimulated())));
             }
             if (!chunk.hasNext()) break;
         }
@@ -78,7 +78,7 @@ public class AdminExportService {
 
     private void payouts(StringBuilder csv, Instant from, Instant to) {
         csv.append(CsvFormat.row(List.of("payout_id", "partner_id", "period_start", "period_end", "amount",
-                "commission_deducted", "currency", "status", "paid_at", "created_at")));
+                "commission_deducted", "currency", "status", "paid_at", "created_at", "simulated")));
         boolean first = true;
         for (int page = 0; ; page++) {
             Page<Payout> chunk = payouts.findInRange(from, to, PageRequest.of(page, PAGE));
@@ -89,7 +89,7 @@ public class AdminExportService {
             for (Payout p : chunk.getContent()) {
                 csv.append(CsvFormat.row(Arrays.asList(p.getId(), p.getPartnerId(), p.getPeriodStart(), p.getPeriodEnd(),
                         p.getAmount(), p.getCommissionDeducted(), p.getCurrency(), p.getStatus(), p.getPaidAt(),
-                        p.getCreatedAt())));
+                        p.getCreatedAt(), p.isSimulated())));
             }
             if (!chunk.hasNext()) break;
         }

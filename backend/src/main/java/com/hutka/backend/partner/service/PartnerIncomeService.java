@@ -37,6 +37,8 @@ public class PartnerIncomeService {
 
     static final Set<PaymentStatus> COUNTED = EnumSet.of(PaymentStatus.pending, PaymentStatus.succeeded);
 
+    public record CarIncome(BigDecimal amount, boolean includesSimulated) {}
+
     private final PartnerStatsRepository stats;
     private final PartnerAccess access;
     private final CarRepository cars;
@@ -49,16 +51,16 @@ public class PartnerIncomeService {
 
     /** Доход за текущий месяц по каждой машине (10.2); машины без поездок в карту не попадают. */
     @Transactional(readOnly = true)
-    public Map<UUID, BigDecimal> monthIncomeByCar(Collection<UUID> carIds) {
+    public Map<UUID, CarIncome> monthIncomeByCar(Collection<UUID> carIds) {
         if (carIds.isEmpty()) {
             return Map.of();
         }
         ZoneId zone = ZoneId.of(timezone);
         YearMonth month = YearMonth.now(zone);
-        Map<UUID, BigDecimal> result = new HashMap<>();
+        Map<UUID, CarIncome> result = new HashMap<>();
         for (PartnerStatsRepository.CarIncomeRow row : stats.incomeByCar(carIds, BookingStatus.finished, COUNTED,
                 start(month, zone), start(month.plusMonths(1), zone))) {
-            result.put(row.getCarId(), row.getIncome());
+            result.put(row.getCarId(), new CarIncome(row.getIncome(), row.getSimulatedCount() > 0));
         }
         return result;
     }
@@ -76,7 +78,7 @@ public class PartnerIncomeService {
                 .collect(Collectors.toMap(Car::getId, Function.identity()));
         List<PartnerIncomeResponse.Trip> trips = rows.stream()
                 .map(r -> new PartnerIncomeResponse.Trip(r.getBookingId(), r.getCarId(), name(carsById.get(r.getCarId())),
-                        r.getFinishedAt(), r.getAmount(), r.getCommission(), r.getPartnerAmount()))
+                        r.getFinishedAt(), r.getAmount(), r.getCommission(), r.getPartnerAmount(), r.getSimulatedCount() > 0))
                 .toList();
         BigDecimal total = PaymentRules.sum(trips.stream().map(PartnerIncomeResponse.Trip::partnerAmount).toList());
         BigDecimal commission = PaymentRules.sum(trips.stream().map(PartnerIncomeResponse.Trip::commissionAmount).toList());

@@ -32,6 +32,11 @@ export const bookingsApi = {
      */
     create: (body: CreateBookingBody) => http.request<Booking>('/bookings', { method: 'POST', body }),
 
+    checkAvailability: async (query: { carId: string; start: string; end: string }, signal?: AbortSignal) => {
+        await http.request<void>('/bookings/availability', { query, signal })
+        return true
+    },
+
     /** GET /bookings: все брони арендатора (массив без страниц, новые первыми). Без status приходят все статусы. */
     list: (status?: BookingStatus, signal?: AbortSignal) => http.request<Booking[]>('/bookings', { query: { status }, signal }),
 

@@ -3,7 +3,7 @@ import { HISTORY_SEND, buildHistory, cabinetFor, pageContext, ticketPath } from 
 import { useAiStore } from './store'
 import type { ChatEntry } from './types'
 
-const e = (over: Partial<ChatEntry>): ChatEntry => ({ id: 'x', role: 'user', text: 'привет', ...over })
+const e = (over: Partial<ChatEntry>): ChatEntry => ({ id: 'x', role: 'user', text: 'привет', cabinet: 'renter', ...over })
 
 describe('cabinetFor', () => {
   it('партнёрские адреса', () => {

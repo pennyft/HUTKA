@@ -5,6 +5,7 @@ import com.hutka.backend.auth.UserRepository;
 import com.hutka.backend.auth.enums.VerificationStatus;
 import com.hutka.backend.auth.dto.*;
 import com.hutka.backend.auth.jwt.JwtService;
+import com.hutka.backend.config.RequestFieldException;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -71,7 +72,7 @@ public class AuthService {
 
         int age = Period.between(request.birthDate(), LocalDate.now()).getYears();
         if (age < MIN_AGE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new RequestFieldException("birthDate",
                     "Регистрация доступна только с " + MIN_AGE + " лет");
         }
         // Неподтверждённый аккаунт не блокирует email: старая запись заменяется новой (created_at обновится).
@@ -172,7 +173,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Водительское удостоверение уже подтверждено");
         }
         if (request.licenseIssueDate().isBefore(user.getBirthDate())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new RequestFieldException("licenseIssueDate",
                     "Дата выдачи не может быть раньше даты рождения");
         }
 

@@ -65,6 +65,16 @@ describe('canStartNow', () => {
   it('неподтверждённую начать нельзя', () => {
     expect(canStartNow(b({}), new Date('2026-10-20T10:30:00Z'))).toBe(false)
   })
+  it('разрешает ранний старт с указанного сервером времени', () => {
+    const startable = { ...confirmed, startAvailableAt: '2026-10-20T09:30:00Z' }
+    expect(canStartNow(startable, new Date('2026-10-20T09:29:59Z'))).toBe(false)
+    expect(canStartNow(startable, new Date('2026-10-20T09:30:00Z'))).toBe(true)
+  })
+  it('закрывает старт короткой поездки в момент планового возврата', () => {
+    const short = b({ confirmedAt: '2026-10-20T06:01:00Z', plannedEndAt: '2026-10-20T10:15:00Z' })
+    expect(canStartNow(short, new Date('2026-10-20T10:14:59Z'))).toBe(true)
+    expect(canStartNow(short, new Date('2026-10-20T10:15:00Z'))).toBe(false)
+  })
 })
 
 describe('вкладки', () => {

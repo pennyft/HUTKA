@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { Star } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/errors'
 import { formatDateTime } from '@/shared/lib/format'
@@ -49,6 +49,7 @@ function RatingRow({ r }: { r: AdminRatingItem }) {
  */
 export default function AdminUserPage() {
     const { userId = '' } = useParams()
+    const usersList = { pathname: '/admin/users', search: useLocation().search }
     const { data: u, isPending, isError, error, refetch } = useAdminUser(userId)
     const { block, unblock } = useUserActions()
     const [blocking, setBlocking] = useState(false)
@@ -69,7 +70,7 @@ export default function AdminUserPage() {
                                 Повторить
                             </Button>
                         )}
-                        <Link to="/admin/users" className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
+                        <Link to={usersList} className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
                             Все пользователи
                         </Link>
                     </div>
@@ -83,7 +84,7 @@ export default function AdminUserPage() {
     return (
         <div className="mx-auto max-w-3xl space-y-5 px-4 pb-10 pt-6">
             <div>
-                <Link to="/admin/users" className="text-sm text-muted underline hover:opacity-80">
+                <Link to={usersList} className="text-sm text-muted underline hover:opacity-80">
                     Все пользователи
                 </Link>
                 <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg">{fullName(u)}</h1>

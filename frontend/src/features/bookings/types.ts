@@ -23,6 +23,13 @@ export interface Booking {
   confirmedAt: string | null
   declineReason: string | null
   createdAt: string
+  carName?: string | null
+  pickupAddress?: string | null
+  returnAddress?: string | null
+  startAvailableAt?: string | null
+  carUnavailableForStart?: boolean
+  pickupIssueReportedAt?: string | null
+  pickupReadyAt?: string | null
 }
 
 export type WeatherHazard = 'rain' | 'ice' | 'fog' | 'strong_wind' | 'snow' | 'thunderstorm'
@@ -33,14 +40,12 @@ export interface HazardWindow {
   endsAt: string
 }
 
-/**
- * Блок window ответа GET /weather/forecast. available = false: погодный блок показывать не нужно
- * (beyond_horizon: поездка дальше 7 дней, in_past: окно уже закончилось).
- */
+/** Блок window ответа GET /weather/forecast. */
 export interface WeatherWindow {
   from: string
   to: string
   available: boolean
   unavailableReason: string | null
+  partial: boolean
   warnings: HazardWindow[]
 }

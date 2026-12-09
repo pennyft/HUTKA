@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { BarChart } from '@/features/partner/components/BarChart'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
+import { SimulatedMoneyNotice } from '@/shared/ui/SimulatedMoney'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useDashboard } from '../hooks'
@@ -108,21 +109,28 @@ export default function AdminDashboardPage() {
                         </div>
                         <div className="rounded-3xl border border-line bg-surface p-4">
                             <h2 className="text-sm font-semibold text-fg">Финансы за {data.days} дн.</h2>
+                            {data.finance.includesSimulated && (
+                                <div className="mt-2"><SimulatedMoneyNotice>Показатели и график могут включать тестовые операции без перевода денег.</SimulatedMoneyNotice></div>
+                            )}
                             <dl className="mt-3 space-y-2 text-sm">
                                 <div className="flex justify-between gap-3">
                                     <dt className="text-muted">Списано с арендаторов</dt>
                                     <dd className="font-semibold text-fg">{formatMoney(data.finance.totalCharged, data.currency)}</dd>
                                 </div>
                                 <div className="flex justify-between gap-3">
-                                    <dt className="text-muted">Комиссия платформы</dt>
+                                    <dt className="text-muted">Возвращено арендаторам</dt>
+                                    <dd className="font-semibold text-fg">{formatMoney(data.finance.totalRefunded, data.currency)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-3">
+                                    <dt className="text-muted">Комиссия с учётом возвратов</dt>
                                     <dd className="font-semibold text-fg">{formatMoney(data.finance.platformCommission, data.currency)}</dd>
                                 </div>
                                 <div className="flex justify-between gap-3">
-                                    <dt className="text-muted">Заработок партнёров</dt>
+                                    <dt className="text-muted">Заработок с учётом возвратов</dt>
                                     <dd className="font-semibold text-fg">{formatMoney(data.finance.partnerEarnings, data.currency)}</dd>
                                 </div>
                                 <div className="flex justify-between gap-3">
-                                    <dt className="text-muted">Платежей</dt>
+                                    <dt className="text-muted">Успешных списаний</dt>
                                     <dd className="font-semibold text-fg">{data.finance.paymentsCount}</dd>
                                 </div>
                             </dl>

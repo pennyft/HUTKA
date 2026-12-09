@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Star } from 'lucide-react'
 import { errorMessage } from '@/api/errors'
+import { TextAreaField } from '@/features/support/components/FormFields'
 import { Button } from '@/shared/ui/Button'
 import { toast } from '@/shared/ui/toast'
 import { bookingsApi, type RatingTarget } from '../api'
@@ -14,9 +15,9 @@ const TITLE: Record<RatingTarget, string> = {
 }
 
 /** Выбор оценки 1–5 звёздами: группа радиокнопок, управляется и мышью, и клавиатурой (Tab, пробел). */
-function StarInput({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
+function StarInput({ value, onChange, label, errorId }: { value: number; onChange: (n: number) => void; label: string; errorId?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-1">
+    <div role="radiogroup" aria-label={label} aria-invalid={!!errorId} aria-describedby={errorId} className="flex gap-1">
       {[1, 2, 3, 4, 5].map((n) => (
         <button
           key={n}
@@ -43,6 +44,9 @@ export function RatingForm({ bookingId, target }: { bookingId: string; target: R
   const [score, setScore] = useState(0)
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [checked, setChecked] = useState(false)
+  const scoreErrorId = useId()
+  const scoreError = checked && score < 1 ? 'Поставьте оценку от 1 до 5' : undefined
 
   const send = useMutation({
     mutationFn: () => bookingsApi.createRating({ bookingId, target, score, comment: comment.trim() || undefined }),
@@ -56,10 +60,8 @@ export function RatingForm({ bookingId, target }: { bookingId: string; target: R
   function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (score < 1) {
-      setError('Поставьте оценку от 1 до 5')
-      return
-    }
+    setChecked(true)
+    if (score < 1) return
     send.mutate()
   }
 
@@ -67,20 +69,12 @@ export function RatingForm({ bookingId, target }: { bookingId: string; target: R
     <form onSubmit={submit} noValidate className="rounded-2xl border border-line bg-surface p-4">
       <h3 className="font-semibold text-fg">{TITLE[target]}</h3>
       <div className="mt-2">
-        <StarInput value={score} onChange={setScore} label={TITLE[target]} />
+        <StarInput value={score} onChange={setScore} label={TITLE[target]} errorId={scoreError ? scoreErrorId : undefined} />
+        {scoreError && <p id={scoreErrorId} role="alert" className="mt-1 text-xs text-danger">{scoreError}</p>}
       </div>
-      <label htmlFor={`comment-${target}`} className="sr-only">
-        Комментарий
-      </label>
-      <textarea
-        id={`comment-${target}`}
-        value={comment}
-        onChange={(e) => setComment(e.target.value)}
-        maxLength={COMMENT_MAX}
-        rows={3}
-        placeholder="Комментарий (необязательно)"
-        className="mt-2 w-full rounded-xl border border-line bg-surface px-3.5 py-3 text-sm text-fg placeholder:text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-      />
+      <div className="mt-2">
+        <TextAreaField label="Комментарий (необязательно)" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={COMMENT_MAX} rows={3} />
+      </div>
       {error && (
         <p role="alert" className="mt-2 text-sm text-danger">
           {error}

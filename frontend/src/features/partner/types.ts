@@ -1,3 +1,5 @@
+import type { PaymentKind } from '@/shared/lib/payments'
+
 /** Типы из car/dto/PartnerCarResponse.java, CreateCarRequest.java и car/enums/*.java. */
 export type FuelType = 'petrol' | 'diesel' | 'electric' | 'hybrid'
 export type Transmission = 'auto' | 'manual'
@@ -27,6 +29,7 @@ export interface PartnerCar {
   noShowStrikes: number
   ratingAvg: number | null
   monthIncome: number | null
+  incomeIncludesSimulated: boolean
   /** Текущие значения для формы правки (бэк отдаёт их с PartnerCarResponse). null: не задано. */
   description: string | null
   /** JSON-строка расписания в том же виде, в каком её принимает PATCH. */
@@ -75,6 +78,7 @@ export interface RevenuePoint {
   periodStart: string
   income: number
   trips: number
+  includesSimulated: boolean
 }
 export interface WeekdayStat {
   /** 1 понедельник … 7 воскресенье. */
@@ -118,6 +122,7 @@ export interface IncomeTrip {
   chargedAmount: number
   commissionAmount: number
   partnerAmount: number
+  includesSimulated: boolean
 }
 export interface PartnerIncome {
   month: string
@@ -162,6 +167,7 @@ export interface Payout {
   status: PayoutStatus
   paidAt: string | null
   createdAt: string
+  simulated: boolean
 }
 export interface PayoutList {
   /** Начислено, но ещё не включено в выплату. */
@@ -170,15 +176,19 @@ export interface PayoutList {
   pendingAmount: number
   currency: string
   nextPayoutAt: string | null
+  includesSimulated: boolean
   total: number
   items: Payout[]
 }
 export interface PayoutItem {
+  id: string
   bookingId: string
+  kind: PaymentKind
   amount: number
   commission: number
   partnerAmount: number
   chargedAt: string
+  simulated: boolean
 }
 export interface PayoutDetail {
   payout: Payout

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { toast } from '@/shared/ui/toast'
 import { supportApi } from './api'
-import { supportBase, toApiStatus, type StatusFilter } from './logic'
+import { SUPPORT_LIST_QUERY_KEY, supportBase, toApiStatus, type StatusFilter } from './logic'
 import type { Cabinet, CreateTicketBody, TicketDetail } from './types'
 
 const ticketKey = (id: string) => ['support', 'ticket', id] as const
@@ -11,7 +11,7 @@ const ticketKey = (id: string) => ['support', 'ticket', id] as const
 /** Список обращений постранично. Следующая страница есть, пока загружено меньше total. */
 export function useTickets(cabinet: Cabinet, filter: StatusFilter) {
   return useInfiniteQuery({
-    queryKey: ['support', 'list', cabinet, filter],
+    queryKey: [...SUPPORT_LIST_QUERY_KEY, cabinet, filter],
     queryFn: ({ pageParam, signal }) => supportApi.list({ audience: cabinet, status: toApiStatus(filter), page: pageParam }, signal),
     initialPageParam: 0,
     getNextPageParam: (last, all) => (all.reduce((n, p) => n + p.items.length, 0) < last.total ? all.length : undefined),
@@ -30,7 +30,7 @@ export function useCreateTicket(cabinet: Cabinet) {
     mutationFn: (body: CreateTicketBody) => supportApi.create(body),
     onSuccess: (ticket) => {
       qc.setQueryData(ticketKey(ticket.id), ticket)
-      void qc.invalidateQueries({ queryKey: ['support', 'list'] })
+      void qc.invalidateQueries({ queryKey: SUPPORT_LIST_QUERY_KEY })
       navigate(`${supportBase(cabinet)}/${ticket.id}`, { replace: true })
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -44,7 +44,7 @@ export function useSendMessage(ticketId: string) {
     mutationFn: (body: string) => supportApi.addMessage(ticketId, body),
     onSuccess: (message) => {
       qc.setQueryData<TicketDetail>(ticketKey(ticketId), (old) => (old ? { ...old, messages: [...old.messages, message], updatedAt: message.createdAt } : old))
-      void qc.invalidateQueries({ queryKey: ['support', 'list'] })
+      void qc.invalidateQueries({ queryKey: SUPPORT_LIST_QUERY_KEY })
     },
     onError: (e) => {
       toast.error(errorMessage(e))
@@ -60,7 +60,7 @@ export function useReopenTicket(ticketId: string) {
     mutationFn: (message?: string) => supportApi.reopen(ticketId, message),
     onSuccess: (ticket) => {
       qc.setQueryData(ticketKey(ticketId), ticket)
-      void qc.invalidateQueries({ queryKey: ['support', 'list'] })
+      void qc.invalidateQueries({ queryKey: SUPPORT_LIST_QUERY_KEY })
     },
     onError: (e) => {
       toast.error(errorMessage(e))

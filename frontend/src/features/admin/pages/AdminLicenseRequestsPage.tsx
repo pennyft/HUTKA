@@ -8,7 +8,7 @@ import { Skeleton } from '@/shared/ui/Skeleton'
 import { ADMIN_PAGE_SIZE } from '../api'
 import { Pager } from '../components/Pager'
 import { ReasonForm } from '../components/ReasonForm'
-import { useLicenseActions, useLicenseRequests } from '../hooks'
+import { useAdminPageCorrection, useLicenseActions, useLicenseRequests } from '../hooks'
 import { formatDay, fullName } from '../logic'
 import type { LicenseRequest } from '../types'
 
@@ -78,6 +78,7 @@ export default function AdminLicenseRequestsPage() {
     const pageParam = Number(sp.get('page'))
     const page = Number.isInteger(pageParam) && pageParam >= 1 ? pageParam - 1 : 0
     const list = useLicenseRequests(page)
+    useAdminPageCorrection(page, list.data?.total, list.isPlaceholderData)
     const items = list.data?.items ?? []
 
     return (
@@ -92,7 +93,7 @@ export default function AdminLicenseRequestsPage() {
                             <Skeleton key={i} className="h-40 rounded-3xl" />
                         ))}
                     </div>
-                ) : list.isError ? (
+                ) : list.isError && !list.data ? (
                     <div className="rounded-3xl border border-line bg-surface p-8">
                         <h2 className="text-lg font-bold text-fg">Не удалось загрузить очередь</h2>
                         <p className="mt-1 text-sm text-muted">{errorMessage(list.error)}</p>

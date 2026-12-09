@@ -1,9 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { errorMessage } from '@/api/errors'
+import { ApiError, errorMessage } from '@/api/errors'
 import { toast } from '@/shared/ui/toast'
 import { useAdminStore } from '../store'
 import { carsApi } from './api'
-import type { CarTab } from './types'
+import type { AdminCar, CarTab } from './types'
 
 const useAuthed = () => useAdminStore((s) => s.status === 'authed')
 
@@ -18,14 +18,29 @@ export function useAdminCar(id: string) {
 }
 
 /** Действие над машиной: тост с успехом или текстом 409 от бэка, затем обновление списков, карточки и счётчика очереди в меню. */
-function useAction<V>(fn: (v: V) => Promise<unknown>, ok: string) {
+function useAction<V extends string | { id: string }>(fn: (v: V) => Promise<AdminCar | void>, ok: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => toast.success(ok),
-    onError: (e) => toast.error(errorMessage(e)),
+    onSuccess: (car) => {
+      if (car) {
+        qc.setQueryData(['admin', 'car', car.id], car)
+        if (car.moderationStatus === 'approved') {
+          void qc.invalidateQueries({ queryKey: ['admin', 'users'] })
+          void qc.invalidateQueries({ queryKey: ['admin', 'user', car.partnerId] })
+        }
+      }
+      toast.success(ok)
+    },
+    onError: (e, v) => {
+      if (e instanceof ApiError && e.status === 409) {
+        void qc.invalidateQueries({ queryKey: ['admin', 'car', typeof v === 'string' ? v : v.id] })
+      }
+      toast.error(errorMessage(e))
+    },
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ['admin'] })
+      void qc.invalidateQueries({ queryKey: ['admin', 'cars'] })
+      void qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] })
       void qc.invalidateQueries({ queryKey: ['nav', 'admin-queues'] })
     },
   })

@@ -29,6 +29,12 @@ function positive(value: string | null): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined
 }
 
+export function parseFilterPrice(value: string | null): number | undefined {
+  const decimal = value?.trim()
+  if (!decimal || !/^\+?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(decimal)) return undefined
+  return positive(decimal)
+}
+
 /** Фильтры живут в адресной строке (/cars?fuelType=diesel&seats=5): ссылкой можно поделиться, «Назад» работает. */
 export function parseFilters(sp: URLSearchParams): CatalogFilters {
   const seats = positive(sp.get('seats'))
@@ -37,8 +43,8 @@ export function parseFilters(sp: URLSearchParams): CatalogFilters {
     transmission: pickEnum(sp.get('transmission'), TRANSMISSIONS),
     fuelType: pickEnum(sp.get('fuelType'), FUELS),
     seats: seats !== undefined && Number.isInteger(seats) ? seats : undefined,
-    minPrice: positive(sp.get('minPrice')),
-    maxPrice: positive(sp.get('maxPrice')),
+    minPrice: parseFilterPrice(sp.get('minPrice')),
+    maxPrice: parseFilterPrice(sp.get('maxPrice')),
     sort: pickEnum(sp.get('sort'), SORTS) ?? DEFAULT_SORT,
   }
 }

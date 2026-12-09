@@ -1,6 +1,8 @@
 package com.hutka.backend.payments;
 
+import com.hutka.backend.payments.enums.PaymentKind;
 import com.hutka.backend.payments.enums.PaymentStatus;
+import com.hutka.backend.payments.service.AdjustmentPaymentService;
 import com.hutka.backend.payments.service.PaymentBookingsPort;
 import com.hutka.backend.payments.service.PaymentService;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,7 @@ public class PaymentSweeper {
     private final PaymentBookingsPort bookings;
     private final PaymentRepository payments;
     private final PaymentService paymentService;
+    private final AdjustmentPaymentService adjustments;
 
     @Value("${app.payments.max-attempts:" + PaymentRules.DEFAULT_MAX_ATTEMPTS + "}")
     private int maxAttempts;
@@ -47,7 +50,7 @@ public class PaymentSweeper {
 
         List<UUID> finished = bookings.findFinishedIds(now.minus(LOOKBACK), now.minus(GRACE));
         if (!finished.isEmpty()) {
-            Set<UUID> charged = new HashSet<>(payments.findBookingIdsIn(finished));
+            Set<UUID> charged = new HashSet<>(payments.findChargedBookingIds(finished, PaymentKind.trip_charge));
             for (UUID bookingId : finished) {
                 if (!charged.contains(bookingId)) {
                     run("завершённая бронь без платежа", bookingId);
@@ -60,8 +63,21 @@ public class PaymentSweeper {
                 now.minus(PaymentRules.RETRY_STEP), PageRequest.of(0, 100));
         for (Payment payment : candidates) {
             if (PaymentRules.retryDue(payment.getAttempts(), maxAttempts, payment.getUpdatedAt(), now)) {
-                run("повтор платежа", payment.getBookingId());
+                if (payment.getKind() == PaymentKind.trip_charge) {
+                    run("повтор платежа", payment.getBookingId());
+                } else {
+                    runAdjustment(payment);
+                }
             }
+        }
+    }
+
+    /** Повтор платежа по решению администратора (damage_charge / refund) — у него свой путь, не charge(bookingId). */
+    private void runAdjustment(Payment payment) {
+        try {
+            adjustments.execute(payment.getId());
+        } catch (RuntimeException e) {
+            log.error("Sweeper платежей (платёж по спору {}): не обработан: {}", payment.getId(), e.getMessage());
         }
     }
 

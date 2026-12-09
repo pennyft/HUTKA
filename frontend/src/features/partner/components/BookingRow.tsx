@@ -4,6 +4,7 @@ import { Star } from 'lucide-react'
 import { BookingStatusBadge } from '@/features/bookings/components/BookingStatusBadge'
 import { formatPeriod } from '@/features/bookings/period'
 import { formatMoney } from '@/shared/lib/format'
+import { TextAreaField } from '@/features/support/components/FormFields'
 import { Button } from '@/shared/ui/Button'
 import { awaitingResponse, DECLINE_REASON_MAX, leftText, reasonProblem, responseMsLeft } from '../bookingsLogic'
 import { useBookingDecision, useRenterRating } from '../hooks'
@@ -32,6 +33,7 @@ interface Props {
   booking: PartnerBooking
   carName: string
   now: Date
+  listSearch?: string
 }
 
 /**
@@ -39,7 +41,7 @@ interface Props {
  * (причина обязательна, до 255 символов). Имя арендатора (без фамилии) бэк кладёт в renterName списка; рядом его рейтинг.
  * Решение гонится с таймером: 409 «Заявка уже обработана» или «Время ответа истекло» приходит текстом бэка, список после этого обновляется.
  */
-export function BookingRow({ booking: b, carName, now }: Props) {
+export function BookingRow({ booking: b, carName, now, listSearch }: Props) {
   const { approve, decline } = useBookingDecision()
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
@@ -57,7 +59,7 @@ export function BookingRow({ booking: b, carName, now }: Props) {
 
   return (
     <li className="rounded-3xl border border-line bg-surface p-4">
-      <Link to={`/partner/bookings/${b.id}`} className="block">
+      <Link to={`/partner/bookings/${b.id}`} state={listSearch !== undefined ? { listSearch } : undefined} className="block">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate font-semibold text-fg">{carName}</p>
@@ -76,18 +78,14 @@ export function BookingRow({ booking: b, carName, now }: Props) {
           <p className={`text-sm ${left > 0 ? 'text-fg' : 'text-danger'}`}>{left > 0 ? `Ответьте в течение ${leftText(left)}` : 'Время ответа истекло, заявка будет отклонена автоматически.'}</p>
           {declining ? (
             <div className="mt-2">
-              <label htmlFor={`decline-${b.id}`} className="mb-1 block text-xs font-medium text-fg">
-                Причина отказа
-              </label>
-              <textarea
-                id={`decline-${b.id}`}
+              <TextAreaField
+                label="Причина отказа"
                 value={reason}
                 rows={2}
                 maxLength={DECLINE_REASON_MAX}
-                onChange={(e) => setReason(e.target.value)}
-                className="w-full resize-none rounded-xl border border-line bg-surface px-3 py-2 text-sm text-fg focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                error={reasonError ?? undefined}
+                onChange={(e) => { setReason(e.target.value); setReasonError(null) }}
               />
-              {reasonError && <p className="mt-1 text-xs text-danger">{reasonError}</p>}
               <div className="mt-2 grid grid-cols-2 gap-3">
                 <Button variant="dark" loading={decline.isPending} onClick={submitDecline}>
                   Отклонить

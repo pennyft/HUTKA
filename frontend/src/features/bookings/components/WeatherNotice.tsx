@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
 import { bookingsApi } from '../api'
 import { formatHazardRange, HAZARD_LABEL } from '../format'
@@ -10,30 +10,49 @@ interface Props {
   window: { start: Date; end: Date } | null
 }
 
-/**
- * Предупреждение о погоде на время поездки (GET /weather/forecast, блок window).
- * Показывается только если бэк считает окно доступным (поездка в пределах 7 дней). Если прогноз не загрузился
- * (503 у провайдера) или окно недоступно, блока нет совсем: бронированию это не мешает.
- */
+function ForecastMessage({ children }: { children: string }) {
+  return (
+    <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted" aria-live="polite">
+      {children}
+    </p>
+  )
+}
+
 export function WeatherNotice({ latitude, longitude, window }: Props) {
   const from = window?.start.toISOString()
   const to = window?.end.toISOString()
-  const { data } = useQuery({
+  const hasCoordinates = latitude != null && longitude != null
+  const { data, isPending, isError } = useQuery({
     queryKey: ['weather', 'window', latitude, longitude, from, to],
-    enabled: !!from && !!to,
+    enabled: !!from && !!to && hasCoordinates,
     staleTime: 5 * 60_000,
     retry: false,
-    placeholderData: keepPreviousData,
     queryFn: ({ signal }) => bookingsApi.weatherWindow({ latitude, longitude, from: from!, to: to! }, signal),
   })
 
-  if (!window || !data || !data.available) return null
+  if (!window) return null
+  if (!hasCoordinates) {
+    return <ForecastMessage>Прогноз для поездки недоступен. У автомобиля не указаны координаты.</ForecastMessage>
+  }
+  if (isPending) return <ForecastMessage>Загружаем прогноз на выбранное время…</ForecastMessage>
+  if (isError || !data) return <ForecastMessage>Не удалось загрузить прогноз на выбранное время.</ForecastMessage>
+  if (!data.available) {
+    return (
+      <ForecastMessage>
+        {data.unavailableReason === 'beyond_horizon'
+          ? 'Прогноз на выбранные даты появится ближе к поездке.'
+          : 'Прогноз на выбранное время недоступен.'}
+      </ForecastMessage>
+    )
+  }
 
   if (data.warnings.length === 0) {
     return (
-      <p className="rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted" aria-live="polite">
-        Опасных погодных явлений в прогнозе на это время нет.
-      </p>
+      <ForecastMessage>
+        {data.partial
+          ? 'Прогноз покрывает часть поездки. На это время опасных погодных явлений не ожидается.'
+          : 'Опасных погодных явлений в прогнозе на это время нет.'}
+      </ForecastMessage>
     )
   }
 
@@ -51,6 +70,7 @@ export function WeatherNotice({ latitude, longitude, window }: Props) {
           </li>
         ))}
       </ul>
+      {data.partial && <p className="mt-2 text-sm text-muted">Прогноз покрывает только часть поездки.</p>}
       <p className="mt-2 text-xs text-muted">Прогноз справочный: решение о поездке остаётся за вами.</p>
     </div>
   )

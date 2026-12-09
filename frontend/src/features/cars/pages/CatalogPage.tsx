@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { SearchX } from 'lucide-react'
-import { errorMessage } from '@/api/errors'
+import { ApiError, errorMessage } from '@/api/errors'
 import { useMediaQuery } from '@/shared/lib/useMediaQuery'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
@@ -86,19 +86,22 @@ export default function CatalogPage() {
     queryFn: ({ signal }) => carsApi.map(common, signal),
     placeholderData: keepPreviousData,
     enabled: showMap,
+    refetchInterval: 60_000,
   })
 
   const cars: Car[] = list.data?.pages.flatMap((p) => p.data) ?? []
   const total = list.data?.pages.at(-1)?.total ?? 0
 
-  // Данные выбранной машины берём из загруженного списка, иначе запрашиваем (маркер знает только цену и координаты)
+  // Маркер знает цену и координаты, а адрес берём из актуальной карточки машины.
   const fromList = selectedId ? cars.find((c) => c.id === selectedId) : undefined
   const fetched = useQuery({
     queryKey: ['car', selectedId],
     queryFn: ({ signal }) => carsApi.details(selectedId!, signal),
-    enabled: !!selectedId && !fromList,
+    enabled: !!selectedId && (showMap || !fromList),
+    refetchInterval: showMap ? 60_000 : false,
   })
-  const selectedCar = fromList ?? fetched.data
+  const selectedCar = fetched.data ?? fromList
+  const selectedMissing = fetched.error instanceof ApiError && fetched.error.status === 404
 
   return (
     <div className="mx-auto max-w-[1500px] px-4 pb-8">
@@ -169,7 +172,7 @@ export default function CatalogPage() {
                 markers={markers.data ?? []}
                 loading={markers.isFetching}
                 hoverId={hoverId}
-                selectedId={selectedId}
+                selectedId={selectedMissing ? null : selectedId}
                 selectedCar={selectedCar}
                 onSelect={setSelectedId}
               />

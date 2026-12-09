@@ -23,11 +23,11 @@ export function toLocalParts(d: Date): { date: string; time: string } {
 
 /** Обратное преобразование. Пустое или некорректное значение даёт null. */
 export function fromLocalParts(date: string, time: string): Date | null {
-  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
-  const t = /^(\d{2}):(\d{2})$/.exec(time)
-  if (!d || !t) return null
-  const result = new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]))
-  return Number.isNaN(result.getTime()) ? null : result
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null
+  const result = new Date(`${date}T${time}`)
+  if (Number.isNaN(result.getTime())) return null
+  const parts = toLocalParts(result)
+  return parts.date === date && parts.time === time ? result : null
 }
 
 export type BookingMode = 'instant' | 'request_to_book'

@@ -1,12 +1,14 @@
 package com.hutka.backend.car.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hutka.backend.auth.User;
 import com.hutka.backend.auth.UserRepository;
 import com.hutka.backend.auth.enums.VerificationStatus;
 import com.hutka.backend.car.Car;
 import com.hutka.backend.car.CarRepository;
+import com.hutka.backend.car.catalog.CarSpecifications;
 import com.hutka.backend.car.dto.CreateCarRequest;
 import com.hutka.backend.car.dto.UpdateCarRequest;
 import com.hutka.backend.car.enums.CarStatus;
@@ -14,6 +16,7 @@ import com.hutka.backend.car.enums.ModerationStatus;
 import com.hutka.backend.car.geo.Coordinates;
 import com.hutka.backend.car.geo.GeocodingService;
 import com.hutka.backend.car.schedule.AvailabilityScheduleParser;
+import com.hutka.backend.config.RequestFieldException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -66,7 +69,7 @@ public class CarService {
                 .techPassportNumber(request.techPassportNumber())
                 .insurancePolicyNumber(request.insurancePolicyNumber())
                 .inspectionExpiryDate(request.inspectionExpiryDate())
-                .availabilitySchedule(request.availabilitySchedule())
+                .availabilitySchedule(scheduleOrNull(request.availabilitySchedule()))
                 .bookingMode(request.bookingMode())
                 .moderationStatus(ModerationStatus.pending)
                 .status(CarStatus.available)
@@ -88,18 +91,18 @@ public class CarService {
     
     private void validateSubmissionLimits(int year, int mileageKm, LocalDate inspectionExpiryDate) {
         if (year < MIN_YEAR) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new RequestFieldException("year",
                     "Год выпуска должен быть не ранее " + MIN_YEAR);
         }
         if (year > LocalDate.now().getYear() + 1) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Некорректный год выпуска");
+            throw new RequestFieldException("year", "Некорректный год выпуска");
         }
         if (mileageKm > MAX_MILEAGE_KM) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new RequestFieldException("mileageKm",
                     "Пробег не должен превышать " + MAX_MILEAGE_KM + " км");
         }
         if (inspectionExpiryDate.isBefore(LocalDate.now())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            throw new RequestFieldException("inspectionExpiryDate",
                     "Дата окончания технического осмотра не может быть в прошлом");
         }
     }
@@ -116,14 +119,14 @@ public class CarService {
         Car snapshot = getOwnedCar(partnerId, carId);
 
         requireValidSchedule(request.availabilitySchedule());
-        requireValidJson(request.serviceHistory(), "serviceHistory");
+        requireValidServiceHistory(request.serviceHistory());
 
         Coordinates newCoordinates = null;
         String newAddress = null;
         if (request.address() != null) {
-            String trimmed = request.address().trim();
+            String trimmed = request.address().strip();
             if (trimmed.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Адрес не может быть пустым");
+                throw new RequestFieldException("address", "Адрес не может быть пустым");
             }
             if (!trimmed.equals(snapshot.getAddress())) {
                 
@@ -157,7 +160,7 @@ public class CarService {
         if (request.description() != null) car.setDescription(request.description());
         if (request.pricePerHour() != null) car.setPricePerHour(request.pricePerHour());
         if (request.photos() != null) car.setPhotos(request.photos());
-        if (request.availabilitySchedule() != null) car.setAvailabilitySchedule(request.availabilitySchedule());
+        if (request.availabilitySchedule() != null) car.setAvailabilitySchedule(scheduleOrNull(request.availabilitySchedule()));
         if (request.bookingMode() != null) car.setBookingMode(request.bookingMode());
         if (request.serviceHistory() != null) car.setServiceHistory(request.serviceHistory());
 
@@ -171,7 +174,10 @@ public class CarService {
 
     @Transactional
     public void setVisibility(UUID partnerId, UUID carId, boolean hidden) {
-        Car car = getOwnedCar(partnerId, carId);
+        Car car = carRepository.findByIdForUpdate(carId).orElseThrow(CarService::carNotFound);
+        if (!car.getPartnerId().equals(partnerId)) {
+            throw carNotFound();
+        }
         if (!hidden && car.isHiddenByAdmin()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Машина скрыта администратором. Показать её может только администратор");
@@ -226,21 +232,18 @@ public class CarService {
     }
 
     public List<Car> findCatalog() {
-        return carRepository.findByModerationStatusAndHiddenFalse(ModerationStatus.approved);
+        return carRepository.findAll(CarSpecifications.publiclyVisible());
     }
 
     public List<Car> findMapMarkers() {
-        return carRepository
-                .findByModerationStatusAndHiddenFalseAndLatitudeIsNotNullAndLongitudeIsNotNull(ModerationStatus.approved);
+        return carRepository.findAll(CarSpecifications.publiclyVisible().and((root, query, cb) ->
+                cb.and(cb.isNotNull(root.get("latitude")), cb.isNotNull(root.get("longitude")))));
     }
 
     
     public Car findPublicById(UUID carId) {
-        Car car = getCar(carId);
-        if (car.getModerationStatus() != ModerationStatus.approved || car.isHidden()) {
-            throw carNotFound();
-        }
-        return car;
+        return carRepository.findOne(CarSpecifications.publiclyVisible().and((root, query, cb) ->
+                cb.equal(root.get("id"), carId))).orElseThrow(CarService::carNotFound);
     }
 
     private Car getCar(UUID carId) {
@@ -261,8 +264,12 @@ public class CarService {
         try {
             AvailabilityScheduleParser.parse(json);
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "availabilitySchedule: " + e.getMessage());
+            throw new RequestFieldException("availabilitySchedule", "Расписание " + e.getMessage());
         }
+    }
+
+    private static String scheduleOrNull(String json) {
+        return json == null || json.isBlank() ? null : json;
     }
 
     
@@ -273,14 +280,16 @@ public class CarService {
         }
     }
 
-    private void requireValidJson(String json, String fieldName) {
+    private void requireValidServiceHistory(String json) {
         if (json == null) {
             return;
         }
         try {
-            objectMapper.readTree(json);
+            if (objectMapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(json).isMissingNode()) {
+                throw new RequestFieldException("serviceHistory", "Укажите историю обслуживания в формате JSON");
+            }
         } catch (JsonProcessingException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Поле " + fieldName + " должно быть корректным JSON");
+            throw new RequestFieldException("serviceHistory", "Укажите историю обслуживания в формате JSON");
         }
     }
 

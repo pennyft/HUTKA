@@ -29,7 +29,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
             select count(b) > 0 from Booking b
             where b.carId = :carId
               and b.status in :statuses
-              and b.plannedStartAt < :end
+              and coalesce(b.actualStartAt, b.plannedStartAt) < :end
               and b.plannedEndAt > :start
             """)
     boolean existsOverlapping(@Param("carId") UUID carId,
@@ -42,32 +42,27 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
     /** Раздел 10.3: есть ли у машины брони в заданных статусах (для запрета смены адреса, см. BookingCarBookingsPort). */
     boolean existsByCarIdAndStatusIn(UUID carId, Collection<BookingStatus> statuses);
 
-    /**
-     * Баг B3: есть ли другая бронь этой машины, которая закончилась (по плану) не позже {@code before}, но машину
-     * не вернула: она всё ещё в статусе {@code activeStatus} либо её просрочка уже эскалирована в споры
-     * (escalated_at не null; тогда машина остаётся under_review даже после finish).
-     * Если такая бронь есть, недоступность машины к началу следующей брони вызвана просрочкой арендатора,
-     * а не неявкой партнёра.
-     */
+    /** Фактическая занятость к концу окна выдачи, даже если задача запускается позже. */
     @Query("""
-            select count(b) > 0 from Booking b
+            select b from Booking b
             where b.carId = :carId
               and b.id <> :excludeId
-              and b.plannedEndAt <= :before
-              and (b.status = :activeStatus or b.escalatedAt is not null)
+              and b.actualStartAt < :deadline
+              and (b.actualEndAt is null or b.actualEndAt >= :deadline)
             """)
-    boolean existsOverdueBookingBlockingCar(@Param("carId") UUID carId,
-                                            @Param("excludeId") UUID excludeId,
-                                            @Param("before") Instant before,
-                                            @Param("activeStatus") BookingStatus activeStatus);
+    List<Booking> findTripsBlockingPickup(@Param("carId") UUID carId, @Param("excludeId") UUID excludeId,
+                                          @Param("deadline") Instant deadline);
 
     // ---- выборки для BookingSweeper (только id; сам переход делает BookingAutomationService под блокировкой) ----
 
     @Query("select b.id from Booking b where b.status = :status and b.confirmedAt is null and b.createdAt < :before")
     List<UUID> findUnansweredRequestIds(@Param("status") BookingStatus status, @Param("before") Instant before);
 
-    @Query("select b.id from Booking b where b.status = :status and b.plannedStartAt < :before")
-    List<UUID> findPendingStartingBefore(@Param("status") BookingStatus status, @Param("before") Instant before);
+    @Query("select b.id from Booking b where b.status = :status and (b.plannedStartAt <= :before or b.plannedEndAt <= :now)")
+    List<UUID> findPendingPastStartDeadline(@Param("status") BookingStatus status, @Param("before") Instant before,
+                                           @Param("now") Instant now);
+
+    List<Booking> findByCarIdAndStatusAndPlannedEndAtAfter(UUID carId, BookingStatus status, Instant now);
 
     @Query("select b.id from Booking b where b.status = :status and b.escalatedAt is null and b.plannedEndAt < :before")
     List<UUID> findActiveEndingBefore(@Param("status") BookingStatus status, @Param("before") Instant before);

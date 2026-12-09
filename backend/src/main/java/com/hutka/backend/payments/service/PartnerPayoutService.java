@@ -10,6 +10,7 @@ import com.hutka.backend.payments.dto.PayoutListResponse;
 import com.hutka.backend.payments.dto.PayoutResponse;
 import com.hutka.backend.payments.enums.PaymentStatus;
 import com.hutka.backend.payments.enums.PayoutStatus;
+import com.hutka.backend.payments.gateway.PaymentGateway;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -34,6 +35,7 @@ public class PartnerPayoutService {
 
     private final PayoutRepository payouts;
     private final PaymentRepository payments;
+    private final PaymentGateway gateway;
 
     @Value("${app.payments.payout-cron:0 0 3 * * MON}")
     private String payoutCron;
@@ -49,7 +51,10 @@ public class PartnerPayoutService {
         return new PayoutListResponse(
                 payments.accruedBalance(partnerId, PaymentStatus.succeeded),
                 payouts.sumByPartnerAndStatus(partnerId, PayoutStatus.pending),
-                currency, nextPayoutAt(), result.getTotalElements(),
+                currency, nextPayoutAt(), "fake".equals(gateway.providerName())
+                        || payments.existsByPartnerIdAndProviderAndStatusAndPayoutIdIsNull(partnerId, "fake", PaymentStatus.succeeded)
+                        || payouts.existsByPartnerIdAndStatusAndProvider(partnerId, PayoutStatus.pending, "fake"),
+                result.getTotalElements(),
                 result.getContent().stream().map(PartnerPayoutService::toResponse).toList());
     }
 
@@ -69,11 +74,11 @@ public class PartnerPayoutService {
 
     public static PayoutResponse toResponse(Payout p) {
         return new PayoutResponse(p.getId(), p.getPartnerId(), p.getPeriodStart(), p.getPeriodEnd(), p.getAmount(),
-                p.getCommissionDeducted(), p.getCurrency(), p.getStatus(), p.getPaidAt(), p.getCreatedAt());
+                p.getCommissionDeducted(), p.getCurrency(), p.getStatus(), p.getPaidAt(), p.getCreatedAt(), p.isSimulated());
     }
 
     private static PayoutItemResponse toItem(Payment p) {
-        return new PayoutItemResponse(p.getBookingId(), p.getAmount(), p.getCommissionAmount(), p.getPartnerAmount(),
-                p.getCreatedAt());
+        return new PayoutItemResponse(p.getId(), p.getBookingId(), p.getKind(), p.getAmount(), p.getCommissionAmount(),
+                p.getPartnerAmount(), p.getCreatedAt(), p.isSimulated());
     }
 }

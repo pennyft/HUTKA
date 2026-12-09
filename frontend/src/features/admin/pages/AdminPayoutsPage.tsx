@@ -5,6 +5,7 @@ import type { PayoutStatus } from '@/features/partner/types'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
+import { SimulatedMoneyBadge } from '@/shared/ui/SimulatedMoney'
 import { ADMIN_PAGE_SIZE } from '../api'
 import { ExportButton } from '../components/ExportButton'
 import { FinanceTabs } from '../components/FinanceTabs'
@@ -82,7 +83,7 @@ export default function AdminPayoutsPage() {
                   <th className="px-4 py-3 font-medium">Партнёр</th>
                   <th className="px-4 py-3 font-medium">Статус</th>
                   <th className="px-4 py-3 text-right font-medium">Сумма</th>
-                  <th className="px-4 py-3 text-right font-medium">Комиссия</th>
+                  <th className="px-4 py-3 text-right font-medium">Комиссия с учётом возвратов</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -96,6 +97,7 @@ export default function AdminPayoutsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <Pill>{PAYOUT_STATUS_LABEL[p.status]}</Pill>
+                      {p.simulated && <div className="mt-1"><SimulatedMoneyBadge /></div>}
                       {p.paidAt && <span className="ml-2 text-xs text-muted">{formatDateTime(p.paidAt)}</span>}
                     </td>
                     <td className="px-4 py-3 text-right font-semibold text-fg">{formatMoney(p.amount, p.currency)}</td>

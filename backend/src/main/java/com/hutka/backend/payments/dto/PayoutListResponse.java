@@ -10,4 +10,4 @@ import java.util.List;
  * Историю выплат отдаёт items (новые первыми), total — их общее число.
  */
 public record PayoutListResponse(BigDecimal balance, BigDecimal pendingAmount, String currency, Instant nextPayoutAt,
-                                 long total, List<PayoutResponse> items) {}
+                                 boolean includesSimulated, long total, List<PayoutResponse> items) {}

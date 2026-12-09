@@ -1,4 +1,6 @@
 import { Camera, LoaderCircle, RotateCw, X } from 'lucide-react'
+import { useId } from 'react'
+import { PHOTO_MAX_INPUT_MB } from './logic'
 import type { PhotoUploader } from './usePhotoUploader'
 
 interface Props {
@@ -15,6 +17,8 @@ interface Props {
 /** Выбор и загрузка фото: превью с состоянием каждой загрузки, повтор при ошибке, удаление. Файлы грузятся сразу после выбора. */
 export function PhotoPicker({ uploader, label, min, max, capture, error, hint }: Props) {
   const { items, urls, notice, addFiles, remove, retry, full } = uploader
+  const id = useId()
+  const uploadError = items.find((i) => i.status === 'error')?.error
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
@@ -54,6 +58,9 @@ export function PhotoPicker({ uploader, label, min, max, capture, error, hint }:
                 accept="image/*"
                 multiple
                 capture={capture ? 'environment' : undefined}
+                aria-label={`Добавить фото: ${label}`}
+                aria-invalid={!!error || !!uploadError}
+                aria-describedby={[`${id}-help`, error && `${id}-error`, uploadError && `${id}-upload`].filter(Boolean).join(' ')}
                 className="sr-only"
                 onChange={(e) => {
                   if (e.target.files) addFiles(e.target.files)
@@ -65,9 +72,10 @@ export function PhotoPicker({ uploader, label, min, max, capture, error, hint }:
         )}
       </ul>
 
-      {items.find((i) => i.status === 'error')?.error && <p className="mt-1 text-xs text-danger">{items.find((i) => i.status === 'error')?.error}</p>}
-      {notice && <p className="mt-1 text-xs text-muted">{notice}</p>}
-      {error ? <p className="mt-1 text-xs text-danger">{error}</p> : hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+      <p id={`${id}-help`} className="mt-1 text-xs text-muted">Изображения, например JPEG или PNG, до {PHOTO_MAX_INPUT_MB} МБ каждое.{hint && ` ${hint}`}</p>
+      {uploadError && <p id={`${id}-upload`} role="alert" className="mt-1 text-xs text-danger">{uploadError}</p>}
+      {notice && <p role="status" className="mt-1 text-xs text-muted">{notice}</p>}
+      {error && <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-danger">{error}</p>}
     </div>
   )
 }

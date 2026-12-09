@@ -21,11 +21,11 @@ const cardClass = 'rounded-3xl border border-line bg-surface p-6'
  * и при возврате на вкладку.
  */
 export default function LicensePage() {
-  const { data: me, isLoading, isError, error } = useMe()
+  const { data: me, isLoading, error } = useMe()
   // Пользователя привели сюда из закрытого раздела (меню или RequireVerified): объясняем, почему
   const needVerification = (useLocation().state as { needVerification?: boolean } | null)?.needVerification
   if (isLoading) return <Loading />
-  if (isError || !me) return <p className="p-6 text-danger">{errorMessage(error)}</p>
+  if (!me) return <p className="p-6 text-danger">{errorMessage(error)}</p>
 
   return (
     <section className="mx-auto max-w-xl space-y-5 p-6">
@@ -57,7 +57,7 @@ function LicenseForm({ birthDate }: { birthDate: string }) {
     licenseNumber: z.string().trim().min(1, 'Обязательное поле').max(32, 'Не больше 32 символов'),
     licenseIssueDate: z
       .string()
-      .min(1, 'Обязательное поле')
+      .date('Укажите корректную дату выдачи')
       .refine((v) => v <= todayIso(), 'Дата выдачи не может быть в будущем')
       .refine((v) => v >= birthDate, 'Дата выдачи не может быть раньше даты рождения'),
   })
@@ -68,7 +68,7 @@ function LicenseForm({ birthDate }: { birthDate: string }) {
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) })
+  } = useForm<FormValues>({ resolver: zodResolver(schema), mode: 'onTouched' })
 
   async function onSubmit(values: FormValues) {
     try {
@@ -98,8 +98,8 @@ function LicenseForm({ birthDate }: { birthDate: string }) {
       ) : (
         <p className="text-sm text-muted">Бронирование, тест ПДД и групповые поездки доступны после подтверждения ВУ администратором.</p>
       )}
-      <TextField label="Номер ВУ" autoComplete="off" error={errors.licenseNumber?.message} {...register('licenseNumber')} />
-      <TextField label="Дата выдачи" type="date" max={todayIso()} min={birthDate} error={errors.licenseIssueDate?.message} {...register('licenseIssueDate')} />
+      <TextField label="Номер ВУ" autoComplete="off" placeholder="1АВ 123456" hint="Укажите номер как в удостоверении." error={errors.licenseNumber?.message} {...register('licenseNumber')} />
+      <TextField label="Дата выдачи" type="date" max={todayIso()} min={birthDate} hint="Дата выдачи указана на удостоверении." error={errors.licenseIssueDate?.message} {...register('licenseIssueDate')} />
       <div className="pt-1">
         <Button type="submit" loading={isSubmitting}>
           {isSubmitting ? 'Отправляем…' : 'Отправить на проверку'}

@@ -1,8 +1,12 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { errorMessage } from '@/api/errors'
+import { useEffect } from 'react'
+import { useSearchParams } from 'react-router'
+import { ApiError, errorMessage } from '@/api/errors'
 import { toast } from '@/shared/ui/toast'
-import { adminApi, type UsersQuery } from './api'
+import { ADMIN_PAGE_SIZE, adminApi, type UsersQuery } from './api'
+import { pageCount } from './logic'
 import { useAdminStore } from './store'
+import type { AdminUserDetail } from './types'
 
 /** Запросы админки идут только при живой сессии: до проверки /admin/auth/me и после выхода они не нужны. */
 const useAuthed = () => useAdminStore((s) => s.status === 'authed')
@@ -39,28 +43,53 @@ export function useLicenseRequests(page: number) {
   return useQuery({ queryKey: ['admin', 'license-requests', page], queryFn: ({ signal }) => adminApi.licenseRequests(page, signal), enabled: authed, placeholderData: keepPreviousData })
 }
 
+/** После удаления последней строки возвращает на последнюю доступную страницу с прежними фильтрами. */
+export function useAdminPageCorrection(page: number, total: number | undefined, isPlaceholderData: boolean) {
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (total === undefined || isPlaceholderData) return
+    const last = pageCount(total, ADMIN_PAGE_SIZE) - 1
+    if (page <= last) return
+    const next = new URLSearchParams(params)
+    if (last === 0) next.delete('page')
+    else next.set('page', String(last + 1))
+    setParams(next, { replace: true })
+  }, [page, total, isPlaceholderData, params, setParams])
+}
+
 /** После любого действия по пользователю обновляем списки, профиль и счётчики очередей в меню. 409 (уже обработано) показываем текстом бэка. */
 function useRefreshAfter() {
   const qc = useQueryClient()
-  return () => {
-    void qc.invalidateQueries({ queryKey: ['admin'] })
+  return (id: string) => {
+    void qc.invalidateQueries({ queryKey: ['admin', 'user', id] })
+    void qc.invalidateQueries({ queryKey: ['admin', 'users'] })
+    void qc.invalidateQueries({ queryKey: ['admin', 'license-requests'] })
+    void qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] })
     void qc.invalidateQueries({ queryKey: ['nav', 'admin-queues'] })
   }
 }
 
 export function useUserActions() {
-  const refresh = useRefreshAfter()
+  const qc = useQueryClient()
+  const updated = (user: AdminUserDetail, message: string) => {
+    qc.setQueryData(['admin', 'user', user.id], user)
+    void qc.invalidateQueries({ queryKey: ['admin', 'users'] })
+    void qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] })
+    toast.success(message)
+  }
+  const failed = (error: unknown, id: string) => {
+    if (error instanceof ApiError && error.status === 409) void qc.invalidateQueries({ queryKey: ['admin', 'user', id] })
+    toast.error(errorMessage(error))
+  }
   const block = useMutation({
     mutationFn: (v: { id: string; reason: string }) => adminApi.block(v.id, v.reason),
-    onSuccess: () => toast.success('Пользователь заблокирован.'),
-    onError: (e) => toast.error(errorMessage(e)),
-    onSettled: refresh,
+    onSuccess: (user) => updated(user, 'Пользователь заблокирован.'),
+    onError: (error, { id }) => failed(error, id),
   })
   const unblock = useMutation({
     mutationFn: (id: string) => adminApi.unblock(id),
-    onSuccess: () => toast.success('Пользователь разблокирован.'),
-    onError: (e) => toast.error(errorMessage(e)),
-    onSettled: refresh,
+    onSuccess: (user) => updated(user, 'Пользователь разблокирован.'),
+    onError: failed,
   })
   return { block, unblock }
 }
@@ -71,13 +100,13 @@ export function useLicenseActions() {
     mutationFn: (id: string) => adminApi.approveLicense(id),
     onSuccess: () => toast.success('Удостоверение подтверждено.'),
     onError: (e) => toast.error(errorMessage(e)),
-    onSettled: refresh,
+    onSettled: (_data, _error, id) => refresh(id),
   })
   const reject = useMutation({
     mutationFn: (v: { id: string; reason: string }) => adminApi.rejectLicense(v.id, v.reason),
     onSuccess: () => toast.success('Заявка отклонена, пользователь получит причину.'),
     onError: (e) => toast.error(errorMessage(e)),
-    onSettled: refresh,
+    onSettled: (_data, _error, { id }) => refresh(id),
   })
   return { approve, reject }
 }

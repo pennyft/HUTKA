@@ -25,7 +25,7 @@ public record PartnerAnalyticsResponse(
     public record NextBooking(UUID bookingId, UUID carId, String car, Instant plannedStartAt, Instant plannedEndAt,
                               String status) {}
 
-    public record RevenuePoint(String periodStart, BigDecimal income, long trips) {}
+    public record RevenuePoint(String periodStart, BigDecimal income, long trips, boolean includesSimulated) {}
 
     /** isoDay: 1 — понедельник … 7 — воскресенье; dayOfWeek — имя java.time.DayOfWeek (MONDAY …). */
     public record WeekdayStat(int isoDay, String dayOfWeek, long trips) {}

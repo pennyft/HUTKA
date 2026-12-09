@@ -65,7 +65,7 @@ export default function AiWidget() {
           <MessageCircle className="size-6" aria-hidden />
         </button>
       )}
-      {open && <AiPanel cabinet={cabinet} onClose={() => setOpen(false)} onNavigate={() => !isWide && setOpen(false)} />}
+      {open && <AiPanel onClose={() => setOpen(false)} onNavigate={() => !isWide && setOpen(false)} />}
     </>
   )
 }

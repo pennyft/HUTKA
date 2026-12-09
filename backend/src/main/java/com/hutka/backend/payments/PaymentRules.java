@@ -63,6 +63,43 @@ public final class PaymentRules {
         return new Split(amount, commission, amount.subtract(commission));
     }
 
+    /**
+     * Списание признанного ущерба (16.6): commissionPercent берётся от всей суммы (по умолчанию 0 — партнёру целиком).
+     * Всегда amount = commission + partnerAmount, обе части не отрицательны.
+     */
+    public static Split damageSplit(BigDecimal damage, BigDecimal commissionPercent) {
+        if (damage == null || damage.signum() <= 0) {
+            throw new IllegalArgumentException("Сумма ущерба для списания должна быть больше нуля");
+        }
+        if (commissionPercent == null || commissionPercent.signum() < 0 || commissionPercent.compareTo(HUNDRED) > 0) {
+            throw new IllegalArgumentException("Комиссия должна быть от 0 до 100 процентов");
+        }
+        BigDecimal amount = damage.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal commission = amount.multiply(commissionPercent).divide(HUNDRED, 2, RoundingMode.HALF_UP)
+                .min(amount).setScale(2, RoundingMode.HALF_UP);
+        return new Split(amount, commission, amount.subtract(commission));
+    }
+
+    /**
+     * Возврат арендатору (16.6): отменяет исходное списание пропорционально его фактическому распределению.
+     * Комиссия округляется до копейки, остаток приходится на долю партнёра.
+     */
+    public static Split refundSplit(BigDecimal refund, BigDecimal originalAmount, BigDecimal originalCommission) {
+        if (refund == null || refund.signum() <= 0) {
+            throw new IllegalArgumentException("Сумма возврата должна быть больше нуля");
+        }
+        if (refund.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Сумма возврата должна быть указана с точностью до копейки");
+        }
+        if (refund.compareTo(originalAmount) > 0) {
+            throw new IllegalArgumentException("Возврат не может превышать сумму списания за поездку: "
+                    + originalAmount.toPlainString());
+        }
+        BigDecimal amount = refund.setScale(2).negate();
+        BigDecimal commission = amount.multiply(originalCommission).divide(originalAmount, 2, RoundingMode.HALF_UP);
+        return new Split(amount, commission, amount.subtract(commission));
+    }
+
     /** Сумма значений с точностью до копейки; пустой набор — 0.00. */
     public static BigDecimal sum(Collection<BigDecimal> values) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);

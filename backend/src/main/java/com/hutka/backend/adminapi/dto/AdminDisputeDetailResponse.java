@@ -1,9 +1,12 @@
 package com.hutka.backend.adminapi.dto;
 
+import com.hutka.backend.adminapi.AdminActionType;
 import com.hutka.backend.booking.enums.BookingStatus;
 import com.hutka.backend.car.enums.CarStatus;
 import com.hutka.backend.disputes.enums.DisputeDecision;
 import com.hutka.backend.disputes.enums.DisputeStatus;
+import com.hutka.backend.payments.enums.PaymentKind;
+import com.hutka.backend.payments.enums.PaymentStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -26,9 +29,13 @@ public record AdminDisputeDetailResponse(
         Party partner,
         CarInfo car,
         BookingInfo booking,
-        List<TimelineEvent> timeline) {
+        List<TimelineEvent> timeline,
+        List<PaymentItem> payments,
+        boolean paymentSimulationEnabled,
+        List<ActionItem> actions) {
 
-    public record Party(UUID id, String name, String email, String phone) {}
+    /** blocked — сторона уже заблокирована администратором (кнопку блокировки показывать не нужно). */
+    public record Party(UUID id, String name, String email, String phone, boolean blocked) {}
 
     public record CarInfo(UUID id, String make, String model, String plateNumber, CarStatus status) {}
 
@@ -48,6 +55,21 @@ public record AdminDisputeDetailResponse(
             BigDecimal discountAmount,
             BigDecimal overdueHours,
             String declineReason) {}
+
+    /**
+     * Деньги по брони: списание за поездку, ущерб, возврат. amount со знаком (возврат отрицательный).
+     * status failed при attempts >= app.payments.max-attempts означает «нужен ручной разбор» (кнопка повтора).
+     */
+    public record PaymentItem(UUID id, PaymentKind kind, PaymentStatus status, BigDecimal amount, String currency,
+                              int attempts, String failureReason, Instant createdAt, Instant updatedAt, boolean simulated) {}
+
+    /**
+     * Журнал действий администраторов по этому спору, новые первыми. action: dispute_resolved (details — решение,
+     * amount — ущерб), dispute_refund (amount — возврат), payments_retry (details — виды повторённых платежей),
+     * user_blocked (targetUserId — кого заблокировали, details — причина). adminName может быть null, если запись админа удалена.
+     */
+    public record ActionItem(UUID id, AdminActionType action, UUID adminId, String adminName, UUID targetUserId,
+                             BigDecimal amount, String details, Instant createdAt) {}
 
     /** event: booking_created, booking_confirmed, trip_started, dispute_opened, trip_finished, dispute_resolved. */
     public record TimelineEvent(String event, Instant at) {}

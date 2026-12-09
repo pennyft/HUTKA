@@ -40,11 +40,12 @@ public class PayoutService {
     /** Недельный прогон: все успешные платежи, созданные до сейчас, ещё не включённые в выплату. */
     public void runWeekly() {
         Instant cutoff = Instant.now();
-        List<UUID> partners = payments.findPartnersWithUnpaid(PaymentStatus.succeeded, cutoff);
+        String provider = gateway.providerName();
+        List<UUID> partners = payments.findPartnersWithUnpaid(PaymentStatus.succeeded, provider, cutoff);
         log.info("Выплаты: партнёров с начислениями — {}", partners.size());
         for (UUID partnerId : partners) {
             try {
-                tx.create(partnerId, cutoff).ifPresent(this::execute);
+                tx.create(partnerId, provider, cutoff).ifPresent(this::execute);
             } catch (RuntimeException e) {
                 log.error("Выплата партнёру {} не создана: {}", partnerId, e.getMessage());
             }
@@ -68,7 +69,8 @@ public class PayoutService {
 
     /** Одна попытка перечисления выплаты. */
     public Outcome execute(UUID payoutId) {
-        PaymentGateway.PayoutRequest request = tx.begin(payoutId, "HUTKA: выплата партнёру " + payoutId).orElse(null);
+        PaymentGateway.PayoutRequest request = tx.begin(payoutId, gateway.providerName(),
+                "HUTKA: выплата партнёру " + payoutId).orElse(null);
         if (request == null) {
             return Outcome.SKIPPED;
         }

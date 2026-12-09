@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes, type Ref } from 'react'
+import { useId, useState, type InputHTMLAttributes, type Ref } from 'react'
 import { Check, Eye, EyeOff } from 'lucide-react'
 
 const inputBase =
@@ -13,9 +13,23 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
     ref?: Ref<HTMLInputElement>
 }
 
+function FieldFeedback({ id, hint, error }: Pick<FieldProps, 'hint' | 'error'> & { id: string }) {
+    return (
+        <>
+            {hint && (
+                <p id={`${id}-hint`} className="mt-1 text-xs text-muted">
+                    {hint}
+                </p>
+            )}
+            {error && <p role="alert" id={`${id}-error`} className="mt-1 text-xs text-danger">{error}</p>}
+        </>
+    )
+}
+
 /** Поле ввода: подпись, подсказка, текст ошибки. Совместимо с register() из react-hook-form (ref как проп). */
-export function TextField({ label, error, hint, id, ref, className = '', ...rest }: FieldProps) {
-    const fieldId = id ?? rest.name
+export function TextField({ label, error, hint, id, ref, className = '', 'aria-describedby': describedBy, ...rest }: FieldProps) {
+    const generatedId = useId()
+    const fieldId = id ?? generatedId
     return (
         <div>
             <label htmlFor={fieldId} className="mb-1.5 block text-xs font-medium text-fg">
@@ -24,23 +38,21 @@ export function TextField({ label, error, hint, id, ref, className = '', ...rest
             <input
                 id={fieldId}
                 ref={ref}
-                aria-invalid={!!error}
                 className={`${inputBase} ${error ? inputBad : inputOk} ${className}`}
                 {...rest}
+                aria-invalid={error ? true : rest['aria-invalid']}
+                aria-describedby={[describedBy, hint && `${fieldId}-hint`, error && `${fieldId}-error`].filter(Boolean).join(' ') || undefined}
             />
-            {error ? (
-                <p className="mt-1 text-xs text-danger">{error}</p>
-            ) : (
-                hint && <p className="mt-1 text-xs text-muted">{hint}</p>
-            )}
+            <FieldFeedback id={fieldId} hint={hint} error={error} />
         </div>
     )
 }
 
 /** Поле пароля с кнопкой «показать/скрыть». */
-export function PasswordField({ label, error, hint, id, ref, ...rest }: FieldProps) {
+export function PasswordField({ label, error, hint, id, ref, 'aria-describedby': describedBy, ...rest }: FieldProps) {
     const [shown, setShown] = useState(false)
-    const fieldId = id ?? rest.name
+    const generatedId = useId()
+    const fieldId = id ?? generatedId
     return (
         <div>
             <label htmlFor={fieldId} className="mb-1.5 block text-xs font-medium text-fg">
@@ -51,9 +63,10 @@ export function PasswordField({ label, error, hint, id, ref, ...rest }: FieldPro
                     id={fieldId}
                     ref={ref}
                     type={shown ? 'text' : 'password'}
-                    aria-invalid={!!error}
                     className={`${inputBase} pr-10 ${error ? inputBad : inputOk}`}
                     {...rest}
+                    aria-invalid={error ? true : rest['aria-invalid']}
+                    aria-describedby={[describedBy, hint && `${fieldId}-hint`, error && `${fieldId}-error`].filter(Boolean).join(' ') || undefined}
                 />
                 <button
                     type="button"
@@ -64,11 +77,7 @@ export function PasswordField({ label, error, hint, id, ref, ...rest }: FieldPro
                     {shown ? <EyeOff className="size-[18px]" aria-hidden /> : <Eye className="size-[18px]" aria-hidden />}
                 </button>
             </div>
-            {error ? (
-                <p className="mt-1 text-xs text-danger">{error}</p>
-            ) : (
-                hint && <p className="mt-1 text-xs text-muted">{hint}</p>
-            )}
+            <FieldFeedback id={fieldId} hint={hint} error={error} />
         </div>
     )
 }
@@ -83,11 +92,13 @@ interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'typ
  * Чекбокс: настоящий input (клавиатура и скринридер работают), поверх него рисуем квадрат и иконку Check.
  * Галочку рисует lucide-иконка, а не фон из data-URL: класс с вложенным SVG в Tailwind не генерировался, и отмеченный квадрат оставался пустым.
  */
-export function Checkbox({ error, children, ref, ...rest }: CheckboxProps) {
+export function Checkbox({ error, children, ref, 'aria-describedby': describedBy, ...rest }: CheckboxProps) {
+    const errorId = useId()
     return (
         <div>
             <label className="relative flex cursor-pointer select-none items-start gap-2.5">
-                <input type="checkbox" ref={ref} aria-invalid={!!error} className="peer sr-only" {...rest} />
+                <input type="checkbox" ref={ref} aria-invalid={!!error} className="peer sr-only" {...rest}
+                    aria-describedby={[describedBy, error && errorId].filter(Boolean).join(' ') || undefined} />
                 <span
                     aria-hidden
                     className={`mt-0.5 size-[18px] shrink-0 rounded border-[1.5px] bg-surface transition-colors peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 peer-disabled:opacity-60 ${
@@ -97,7 +108,7 @@ export function Checkbox({ error, children, ref, ...rest }: CheckboxProps) {
                 <Check aria-hidden strokeWidth={3} className="pointer-events-none absolute left-0 top-0.5 hidden size-[18px] p-[2px] text-primary-fg peer-checked:block" />
                 <span className="text-xs leading-relaxed text-muted">{children}</span>
             </label>
-            {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+            {error && <p id={errorId} role="alert" className="mt-1 text-xs text-danger">{error}</p>}
         </div>
     )
 }

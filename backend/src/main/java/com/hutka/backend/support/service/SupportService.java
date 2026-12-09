@@ -1,5 +1,6 @@
 package com.hutka.backend.support.service;
 
+import com.hutka.backend.config.RequestFieldException;
 import com.hutka.backend.support.Ticket;
 import com.hutka.backend.support.TicketMessage;
 import com.hutka.backend.support.TicketMessageRepository;
@@ -47,7 +48,7 @@ public class SupportService {
     public TicketDetailResponse create(UUID userId, CreateTicketRequest request) {
         TicketAudience audience = request.audience() == null ? TicketAudience.renter : request.audience();
         if (audience == TicketAudience.system) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Недопустимый тип обращения");
+            throw new RequestFieldException("audience", "Укажите кабинет арендатора или партнёра");
         }
         Instant now = Instant.now();
         Ticket ticket = tickets.save(Ticket.builder()

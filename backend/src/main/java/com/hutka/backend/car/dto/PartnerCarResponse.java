@@ -34,6 +34,7 @@ public record PartnerCarResponse(
         Integer noShowStrikes,
         BigDecimal ratingAvg,
         BigDecimal monthIncome,
+        boolean incomeIncludesSimulated,
         String description,
         String availabilitySchedule,
         String serviceHistory

@@ -3,6 +3,7 @@ import type { Booking, BookingStatus } from './types'
 /** Числа из BookingRules бэка (booking/BookingRules.java). */
 export const PARTNER_RESPONSE_MS = 6 * 60 * 60_000 // партнёр отвечает на заявку 6 часов
 export const NO_SHOW_MS = 60 * 60_000 // не начали поездку через час после planned_start: бронь отменяется
+export const EARLY_START_MS = 30 * 60_000
 export const ESCALATION_MS = 3 * 60 * 60_000 // просрочка возврата больше 3 часов уходит в спор
 
 /** Этап брони для интерфейса. В API это pending/active/finished/cancelled, но pending делится на два случая. */
@@ -43,8 +44,8 @@ export function partnerDeadline(b: Pick<Booking, 'createdAt'>): Date {
 }
 
 /** До этого момента нужно начать поездку, иначе бронь отменится автоматически. */
-export function noShowDeadline(b: Pick<Booking, 'plannedStartAt'>): Date {
-  return new Date(new Date(b.plannedStartAt).getTime() + NO_SHOW_MS)
+export function noShowDeadline(b: Pick<Booking, 'plannedStartAt' | 'plannedEndAt'>): Date {
+  return new Date(Math.min(Date.parse(b.plannedStartAt) + NO_SHOW_MS, Date.parse(b.plannedEndAt)))
 }
 
 /** Просрочка возврата в миллисекундах (0, если поездка не идёт или ещё в пределах плана). */
@@ -53,9 +54,16 @@ export function overdueMs(b: Pick<Booking, 'status' | 'plannedEndAt'>, now: Date
   return Math.max(0, now.getTime() - new Date(b.plannedEndAt).getTime())
 }
 
-/** Можно ли начать поездку: бронь подтверждена и плановое время наступило (бэк: не раньше planned_start_at). */
-export function canStartNow(b: Pick<Booking, 'status' | 'confirmedAt' | 'plannedStartAt'>, now: Date): boolean {
-  return bookingPhase(b) === 'confirmed' && now.getTime() >= new Date(b.plannedStartAt).getTime()
+export type StartWindow = Pick<Booking, 'status' | 'confirmedAt' | 'plannedStartAt' | 'plannedEndAt' | 'startAvailableAt' | 'carUnavailableForStart'>
+
+export function canStartNow(b: StartWindow, now: Date): boolean {
+  return !b.carUnavailableForStart && bookingPhase(b) === 'confirmed' && now.getTime() >= Date.parse(b.startAvailableAt ?? b.plannedStartAt)
+    && now < noShowDeadline(b)
+}
+
+export function inPickupWindow(b: StartWindow, now: Date): boolean {
+  return bookingPhase(b) === 'confirmed' && now.getTime() >= Date.parse(b.plannedStartAt) - EARLY_START_MS
+    && now < noShowDeadline(b)
 }
 
 /** Вкладка по умолчанию: первая непустая в порядке «активные, ожидают, завершённые, отменённые». */

@@ -21,6 +21,10 @@ public final class PddJson {
         return read(json, new TypeReference<>() {});
     }
 
+    public static List<PddIssuedQuestion> readIssuedQuestions(String json) {
+        return read(json, new TypeReference<>() {});
+    }
+
     public static String write(List<?> values) {
         try {
             return MAPPER.writeValueAsString(values);

@@ -1,8 +1,10 @@
 import { Link, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
+import { PAYMENT_KIND_LABEL } from '@/shared/lib/payments'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
+import { SimulatedMoneyBadge, SimulatedMoneyNotice } from '@/shared/ui/SimulatedMoney'
 import { usePayout } from '../hooks'
 import { PAYOUT_STATUS_LABEL, periodText } from '../payoutsLogic'
 
@@ -51,35 +53,38 @@ export default function PartnerPayoutPage() {
                 </p>
             </div>
 
+            {p.simulated && <SimulatedMoneyNotice>Тестовая выплата. Перевод денег не выполняется.</SimulatedMoneyNotice>}
+
             <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-3xl border border-line bg-surface p-4">
                     <p className="text-xs text-muted">Сумма выплаты</p>
                     <p className="mt-1 text-xl font-bold text-fg">{formatMoney(p.amount, p.currency)}</p>
                 </div>
                 <div className="rounded-3xl border border-line bg-surface p-4">
-                    <p className="text-xs text-muted">Удержана комиссия</p>
+                    <p className="text-xs text-muted">Комиссия с учётом возвратов</p>
                     <p className="mt-1 text-xl font-bold text-fg">{formatMoney(p.commissionDeducted, p.currency)}</p>
                 </div>
             </div>
 
             <section aria-labelledby="payout-items">
                 <h2 id="payout-items" className="mb-2 text-lg font-bold text-fg">
-                    Аренды в выплате
+                    Операции в выплате
                 </h2>
                 {items.length === 0 ? (
-                    <p className="rounded-3xl border border-line bg-surface p-6 text-sm text-muted">В выплате нет аренд.</p>
+                    <p className="rounded-3xl border border-line bg-surface p-6 text-sm text-muted">В выплате нет операций.</p>
                 ) : (
                     <ul className="divide-y divide-line overflow-hidden rounded-3xl border border-line bg-surface">
                         {items.map((i) => (
-                            <li key={i.bookingId}>
+                            <li key={i.id}>
                                 <Link to={`/partner/bookings/${i.bookingId}`} className="block px-4 py-3 transition-colors hover:bg-surface-2">
                                     <div className="flex items-baseline justify-between gap-3">
-                                        <span className="text-sm text-muted">{formatDateTime(i.chargedAt)}</span>
+                                        <span className="text-sm font-medium text-fg">{PAYMENT_KIND_LABEL[i.kind]}</span>
                                         <span className="font-semibold text-fg">{formatMoney(i.partnerAmount, p.currency)}</span>
                                     </div>
                                     <p className="mt-0.5 text-xs text-muted">
-                                        Списано с арендатора {formatMoney(i.amount, p.currency)}, комиссия {formatMoney(i.commission, p.currency)}
+                                        {formatDateTime(i.chargedAt)} · Сумма {formatMoney(i.amount, p.currency)} · Комиссия {formatMoney(i.commission, p.currency)}
                                     </p>
+                                    {i.simulated && <div className="mt-1"><SimulatedMoneyBadge /></div>}
                                 </Link>
                             </li>
                         ))}

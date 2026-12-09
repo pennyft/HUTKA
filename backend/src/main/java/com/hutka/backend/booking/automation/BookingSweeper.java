@@ -45,8 +45,8 @@ public class BookingSweeper {
                 automation::expireRequest);
 
         run("автоотмена по неявке",
-                bookingRepository.findPendingStartingBefore(BookingStatus.pending,
-                        now.minus(BookingRules.NO_SHOW_TIMEOUT)),
+                bookingRepository.findPendingPastStartDeadline(BookingStatus.pending,
+                        now.minus(BookingRules.NO_SHOW_TIMEOUT), now),
                 automation::cancelOnStartTimeout);
 
         run("эскалация просрочки",

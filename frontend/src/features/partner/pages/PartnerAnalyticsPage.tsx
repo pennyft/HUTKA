@@ -4,6 +4,7 @@ import { SelectField } from '@/features/support/components/FormFields'
 import { formatMoney } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
+import { SimulatedMoneyNotice } from '@/shared/ui/SimulatedMoney'
 import { BarChart } from '../components/BarChart'
 import { hoursText, monthLabel, percentText, weekdayShort, weekLabel } from '../analyticsLogic'
 import { usePartnerAnalytics } from '../hooks'
@@ -72,6 +73,9 @@ export default function PartnerAnalyticsPage() {
                 </div>
             ) : (
                 <>
+                    {(data.revenueByWeek.some((p) => p.includesSimulated) || data.revenueByMonth.some((p) => p.includesSimulated)) && (
+                        <SimulatedMoneyNotice>Доход на графиках включает тестовые операции без перевода денег.</SimulatedMoneyNotice>
+                    )}
                     <div className="grid gap-4 md:grid-cols-2">
                         <BarChart title="Доход по неделям" bars={data.revenueByWeek.map((p) => ({ key: p.periodStart, label: weekLabel(p.periodStart), value: p.income }))} format={money} />
                         <BarChart title="Доход по месяцам" bars={data.revenueByMonth.map((p) => ({ key: p.periodStart, label: monthLabel(p.periodStart), value: p.income }))} format={money} />

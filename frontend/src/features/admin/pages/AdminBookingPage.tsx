@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { PhotoGrid } from '@/features/bookings/components/PhotoGrid'
 import { formatPeriod } from '@/features/bookings/period'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
+import { SimulatedMoneyBadge } from '@/shared/ui/SimulatedMoney'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useAdminBooking, useForceClose } from '../bookings/hooks'
@@ -27,12 +28,13 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
  */
 export default function AdminBookingPage() {
     const { bookingId = '' } = useParams()
-    const { data: b, isPending, isError, error, refetch } = useAdminBooking(bookingId)
+    const bookingList = { pathname: '/admin/bookings', search: useLocation().search }
+    const { data: b, isPending, error, refetch } = useAdminBooking(bookingId)
     const close = useForceClose()
     const [confirming, setConfirming] = useState(false)
 
     if (isPending) return <div className="mx-auto max-w-4xl space-y-3 px-4 pt-6"><Skeleton className="h-10 w-1/2" aria-hidden /><Skeleton className="h-80 rounded-3xl" aria-hidden /></div>
-    if (isError) {
+    if (!b) {
         const notFound = error instanceof ApiError && error.status === 404
         return (
             <div className="mx-auto max-w-4xl px-4 pb-10 pt-6">
@@ -45,7 +47,7 @@ export default function AdminBookingPage() {
                                 Повторить
                             </Button>
                         )}
-                        <Link to="/admin/bookings" className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
+                        <Link to={bookingList} className="inline-block rounded-xl border border-line bg-surface px-4 py-3.5 text-sm font-semibold text-fg hover:bg-surface-2">
                             Все брони
                         </Link>
                     </div>
@@ -59,7 +61,7 @@ export default function AdminBookingPage() {
     return (
         <div className="mx-auto max-w-4xl space-y-5 px-4 pb-10 pt-6">
             <div>
-                <Link to="/admin/bookings" className="text-sm text-muted underline hover:opacity-80">
+                <Link to={bookingList} className="text-sm text-muted underline hover:opacity-80">
                     Все брони
                 </Link>
                 <h1 className="mt-2 text-2xl font-bold tracking-tight text-fg">{b.car.name ?? 'Автомобиль'}</h1>
@@ -108,7 +110,7 @@ export default function AdminBookingPage() {
                     <h2 className="mb-1 font-bold text-fg">Платёж</h2>
                     {b.payment ? (
                         <dl className="divide-y divide-line">
-                            <Row label="Статус" value={<Pill warn={b.payment.status === 'failed'}>{PAYMENT_STATUS_LABEL[b.payment.status]}</Pill>} />
+                            <Row label="Статус" value={<span className="inline-flex flex-wrap gap-2"><Pill warn={b.payment.status === 'failed'}>{PAYMENT_STATUS_LABEL[b.payment.status]}</Pill>{b.payment.simulated && <SimulatedMoneyBadge />}</span>} />
                             <Row label="Сумма" value={b.payment.amount !== null ? formatMoney(b.payment.amount, b.payment.currency) : '—'} />
                             <Row label="Комиссия платформы" value={b.payment.commissionAmount !== null ? formatMoney(b.payment.commissionAmount, b.payment.currency) : '—'} />
                             <Row label="Партнёру" value={b.payment.partnerAmount !== null ? formatMoney(b.payment.partnerAmount, b.payment.currency) : '—'} />

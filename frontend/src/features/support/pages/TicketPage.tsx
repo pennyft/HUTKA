@@ -44,7 +44,7 @@ export default function TicketPage() {
         )
     }
 
-    if (isError) {
+    if (!ticket || (isError && error instanceof ApiError && (error.status === 403 || error.status === 404))) {
         const notFound = error instanceof ApiError && error.status === 404
         return (
             <div className="mx-auto max-w-2xl px-4 pb-10 pt-6">

@@ -22,6 +22,11 @@ describe('toLocalParts / fromLocalParts', () => {
     expect(fromLocalParts('2026-03-05', '')).toBeNull()
     expect(fromLocalParts('05.03.2026', '09:05')).toBeNull()
   })
+  it('не переносит несуществующий день или время на следующую дату', () => {
+    expect(fromLocalParts('2026-02-29', '09:05')).toBeNull()
+    expect(fromLocalParts('2026-03-05', '24:00')).toBeNull()
+    expect(fromLocalParts('2028-02-29', '09:05')).toEqual(local(2028, 2, 29, 9, 5))
+  })
 })
 
 describe('defaultStart', () => {

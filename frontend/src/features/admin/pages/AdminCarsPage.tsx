@@ -9,6 +9,7 @@ import { adminCarBadges, CAR_TABS, parseCarTab } from '../cars/logic'
 import { useAdminCars } from '../cars/hooks'
 import { Pager } from '../components/Pager'
 import { Pill } from '../components/Pills'
+import { useAdminPageCorrection } from '../hooks'
 
 /**
  * AD6. Машины: вкладки «Заявки» (основная очередь модерации, старые первыми), «Одобренные», «Отклонённые», «Скрыты по неявкам»,
@@ -21,6 +22,7 @@ export default function AdminCarsPage() {
     const pageParam = Number(sp.get('page'))
     const page = Number.isInteger(pageParam) && pageParam >= 1 ? pageParam - 1 : 0
     const list = useAdminCars(tab, page)
+    useAdminPageCorrection(page, list.data?.total, list.isPlaceholderData)
     const items = list.data?.items ?? []
     const go = (t: string, p = 0) => setSp({ ...(t === 'pending' ? {} : { tab: t }), ...(p > 0 ? { page: String(p + 1) } : {}) }, { replace: true })
 
@@ -49,7 +51,7 @@ export default function AdminCarsPage() {
                             <Skeleton key={i} className="h-24 rounded-3xl" />
                         ))}
                     </div>
-                ) : list.isError ? (
+                ) : list.isError && !list.data ? (
                     <div className="rounded-3xl border border-line bg-surface p-8">
                         <h2 className="text-lg font-bold text-fg">Не удалось загрузить машины</h2>
                         <p className="mt-1 text-sm text-muted">{errorMessage(list.error)}</p>
@@ -66,7 +68,7 @@ export default function AdminCarsPage() {
                         <ul className="space-y-3">
                             {items.map((c) => (
                                 <li key={c.id}>
-                                    <Link to={`/admin/cars/${c.id}`} className="flex items-center gap-4 rounded-3xl border border-line bg-surface p-3 transition-colors hover:bg-surface-2">
+                                    <Link to={{ pathname: `/admin/cars/${c.id}`, search: sp.toString() }} className="flex items-center gap-4 rounded-3xl border border-line bg-surface p-3 transition-colors hover:bg-surface-2">
                                         <CarPhoto src={c.photos[0]} className="h-20 w-28 shrink-0 rounded-2xl" />
                                         <div className="min-w-0 flex-1">
                                             <p className="truncate font-semibold text-fg">

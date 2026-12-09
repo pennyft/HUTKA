@@ -5,9 +5,11 @@ import com.hutka.backend.adminapi.dto.AdminPage;
 import com.hutka.backend.adminapi.dto.CreatePddQuestionRequest;
 import com.hutka.backend.adminapi.dto.PddQuestionAdminResponse;
 import com.hutka.backend.adminapi.dto.UpdatePddQuestionRequest;
+import com.hutka.backend.config.RequestFieldException;
 import com.hutka.backend.pddtest.PddJson;
 import com.hutka.backend.pddtest.PddQuestion;
 import com.hutka.backend.pddtest.PddQuestionRepository;
+import com.hutka.backend.pddtest.PddRules;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -31,9 +33,6 @@ import java.util.UUID;
 public class AdminPddQuestionService {
 
     private static final int MAX_PAGE_SIZE = 100;
-    /** В ТЗ число вариантов не задано; границы выбраны здесь. */
-    private static final int MIN_VARIANTS = 2;
-    private static final int MAX_VARIANTS = 10;
 
     private final PddQuestionRepository questions;
     private final AdminPddQuestionRepository adminQuestions;
@@ -83,11 +82,7 @@ public class AdminPddQuestionService {
         return toResponse(question);
     }
 
-    /**
-     * Физическое удаление. Выданные ранее попытки хранят только id вопросов, внешнего ключа нет; как именно
-     * PddTestService.submit обработает попытку, в которой выданный вопрос уже удалён, я не проверял, поэтому для вопросов,
-     * которые могут быть в активных попытках (15 минут), безопаснее active=false.
-     */
+    /** Удаляет вопрос из банка. Выданные попытки используют сохранённую копию. */
     @Transactional
     public void delete(UUID id) {
         questions.delete(find(id));
@@ -100,33 +95,33 @@ public class AdminPddQuestionService {
 
     private static String requireText(String text) {
         if (text == null || text.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Текст вопроса не может быть пустым");
+            throw new RequestFieldException("text", "Текст вопроса не может быть пустым");
         }
         return text.trim();
     }
 
     private static List<String> normalizeVariants(List<String> raw) {
         if (raw == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите варианты ответа");
+            throw new RequestFieldException("variants", "Укажите варианты ответа");
         }
-        List<String> variants = raw.stream().map(v -> v == null ? "" : v.trim()).toList();
-        if (variants.size() < MIN_VARIANTS || variants.size() > MAX_VARIANTS) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Вариантов ответа должно быть от " + MIN_VARIANTS + " до " + MAX_VARIANTS);
+        List<String> variants = raw.stream().map(v -> v == null ? "" : v.strip()).toList();
+        if (variants.size() < PddRules.MIN_VARIANTS || variants.size() > PddRules.MAX_VARIANTS) {
+            throw new RequestFieldException("variants",
+                    "Вариантов ответа должно быть от " + PddRules.MIN_VARIANTS + " до " + PddRules.MAX_VARIANTS);
         }
         if (variants.stream().anyMatch(String::isEmpty)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Вариант ответа не может быть пустым");
+            throw new RequestFieldException("variants", "Вариант ответа не может быть пустым");
         }
         if (variants.stream().distinct().count() != variants.size()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Варианты ответа не должны повторяться");
+            throw new RequestFieldException("variants", "Варианты ответа не должны повторяться");
         }
         return variants;
     }
 
     private static void requireCorrectIndex(int correctIndex, int variantsCount) {
         if (correctIndex < 0 || correctIndex >= variantsCount) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "correctIndex должен быть от 0 до " + (variantsCount - 1));
+            throw new RequestFieldException("correctIndex",
+                    "Отметьте верный вариант ответа из списка");
         }
     }
 

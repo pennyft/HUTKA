@@ -44,7 +44,7 @@ export default function BookingDetailPage() {
             </Shell>
         )
     }
-    if (isError) {
+    if (!booking || (isError && error instanceof ApiError && (error.status === 403 || error.status === 404))) {
         const notFound = error instanceof ApiError && error.status === 404
         return (
             <Shell>
@@ -67,7 +67,7 @@ export default function BookingDetailPage() {
     }
     return (
         <Shell>
-            <Detail booking={booking} />
+            <Detail key={booking.id} booking={booking} />
         </Shell>
     )
 }
@@ -98,6 +98,8 @@ function Detail({ booking }: { booking: Booking }) {
             qc.invalidateQueries({ queryKey: ['car'] })
             qc.invalidateQueries({ queryKey: ['cars'] })
             qc.invalidateQueries({ queryKey: ['nav'] })
+            qc.invalidateQueries({ queryKey: ['pdd'] })
+            qc.invalidateQueries({ queryKey: ['home', 'pdd'] })
             toast.success('Бронь отменена.')
             setConfirming(false)
         },
@@ -127,7 +129,8 @@ function Detail({ booking }: { booking: Booking }) {
     }
 
     const finished = booking.status === 'finished'
-    const title = car ? `${car.make} ${car.model}` : lookup?.missing ? 'Автомобиль недоступен' : null
+    const title = booking.carName ?? (car ? `${car.make} ${car.model}` : lookup?.missing ? 'Автомобиль' : null)
+    const pickup = booking.pickupAddress ?? (booking.status === 'pending' ? car?.address : null)
 
     return (
         <div className="mt-4 space-y-4">
@@ -143,9 +146,15 @@ function Detail({ booking }: { booking: Booking }) {
                         <p className="truncate font-medium text-fg">
                             {car.make} {car.model}, {car.year}
                         </p>
-                        <p className="truncate text-sm text-muted">{car.address}</p>
                     </div>
                 </Link>
+            )}
+
+            {(pickup || booking.returnAddress) && (
+                <dl className={`${cardClass} space-y-3 text-sm`}>
+                    {pickup && <Row term="Адрес выдачи" value={pickup} />}
+                    {booking.returnAddress && <Row term="Адрес стоянки после поездки" value={booking.returnAddress} />}
+                </dl>
             )}
 
             <section className={cardClass} aria-live="polite">

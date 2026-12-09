@@ -8,7 +8,9 @@ export const adminHttp = createClient({
   credentials: 'include',
   headers: (method) => {
     const csrf = useAdminStore.getState().csrfToken
-    return !SAFE.has(method) && csrf ? { 'X-CSRF-TOKEN': csrf } : {}
+    const headers: Record<string, string> = {}
+    if (!SAFE.has(method) && csrf) headers['X-CSRF-TOKEN'] = csrf
+    return headers
   },
   onUnauthorized: () => useAdminStore.getState().setGuest(),
 })

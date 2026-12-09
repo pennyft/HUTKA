@@ -7,7 +7,7 @@ import type { PddDiscount } from '../types'
 
 /**
  * Активная скидка за тест (GET /pddtest/attempts → activeDiscount) с обратным отсчётом.
- * По документу она применяется автоматически к ближайшей брони при завершении поездки.
+ * Бронь, созданная в период действия скидки, резервирует её до завершения или отмены.
  */
 export function DiscountCard({ discount }: { discount: PddDiscount }) {
   const now = useNow(30_000)
@@ -20,7 +20,7 @@ export function DiscountCard({ discount }: { discount: PddDiscount }) {
         <div>
           <h2 className="font-bold text-accent-fg">Скидка {discount.percent}% на аренду</h2>
           <p className="mt-1 text-sm text-accent-fg">
-            Осталось: <span className="font-semibold">{formatLeft(left)}</span> (до {formatDateTime(discount.expiresAt)}). Применится автоматически к ближайшей брони при завершении поездки.
+            Осталось: <span className="font-semibold">{formatLeft(left)}</span> (до {formatDateTime(discount.expiresAt)}). Следующая бронь зарезервирует скидку, и она учтётся при расчёте поездки.
           </p>
           <Link to="/cars" className="mt-3 inline-block text-sm font-medium text-accent-fg underline hover:opacity-80">
             Выбрать машину

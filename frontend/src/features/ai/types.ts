@@ -38,6 +38,8 @@ export interface ChatEntry {
   id: string
   role: 'user' | 'assistant'
   text: string
+  /** Кабинет запроса, в котором создаётся обращение из этой реплики. */
+  cabinet: AiCabinet
   /** Реплика о сбое запроса (сеть, 5xx): в историю для модели не попадает */
   failed?: boolean
   /** Для failed: что отправить повторно */

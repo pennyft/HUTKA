@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { CalendarClock } from 'lucide-react'
+import { useLocation, useSearchParams } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { useNow } from '@/features/bookings/useNow'
+import { fromLocalParts } from '@/features/bookings/time'
 import type { BookingStatus } from '@/features/bookings/types'
 import { SelectField } from '@/features/support/components/FormFields'
 import { Button } from '@/shared/ui/Button'
@@ -24,13 +26,28 @@ const STATUSES: { value: '' | BookingStatus; label: string }[] = [
  * нужно ответить, сверху. Одобрить или отклонить заявку (с причиной) можно прямо в списке. Названия машин берутся из GET /partner/cars.
  */
 export default function PartnerBookingsPage() {
-    const [filters, setFilters] = useState<BookingFilters>({ status: '', carId: '', from: '', to: '' })
+    const [params, setParams] = useSearchParams()
+    const { search } = useLocation()
+    const filters: BookingFilters = {
+        status: STATUSES.find(({ value }) => value === params.get('status'))?.value ?? '',
+        carId: params.get('carId') ?? '',
+        from: params.get('from') ?? '',
+        to: params.get('to') ?? '',
+    }
+    const fromError = filters.from && !fromLocalParts(filters.from, '12:00') ? 'Укажите корректную дату начала' : undefined
+    const toError = filters.to && !fromLocalParts(filters.to, '12:00') ? 'Укажите корректную дату окончания'
+        : filters.from && filters.to && !fromError && filters.from > filters.to ? 'Дата окончания должна быть не раньше даты начала' : undefined
     const now = useNow(30_000)
     const cars = usePartnerCars()
-    const list = usePartnerBookings(filtersToQuery(filters))
+    const list = usePartnerBookings(filtersToQuery(filters), !fromError && !toError)
     const names = useMemo(() => Object.fromEntries((cars.data ?? []).map((c) => [c.id, `${c.make} ${c.model}`])), [cars.data])
     const items = useMemo(() => sortPartnerBookings(list.data ?? []), [list.data])
-    const set = <K extends keyof BookingFilters>(k: K, v: BookingFilters[K]) => setFilters((f) => ({ ...f, [k]: v }))
+    function set<K extends keyof BookingFilters>(key: K, value: BookingFilters[K]) {
+        const next = new URLSearchParams(params)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        setParams(next, { replace: true })
+    }
     const dirty = filters.status !== '' || filters.carId !== '' || filters.from !== '' || filters.to !== ''
 
     return (
@@ -54,11 +71,11 @@ export default function PartnerBookingsPage() {
                         </option>
                     ))}
                 </SelectField>
-                <TextField label="С даты" type="date" value={filters.from} onChange={(e) => set('from', e.target.value)} />
-                <TextField label="По дату" type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set('to', e.target.value)} />
+                <TextField label="С даты" type="date" value={filters.from} error={fromError} onChange={(e) => set('from', e.target.value)} />
+                <TextField label="По дату" type="date" value={filters.to} error={toError} min={filters.from || undefined} onChange={(e) => set('to', e.target.value)} />
                 {dirty && (
                     <div className="sm:col-span-2">
-                        <Button variant="outline" onClick={() => setFilters({ status: '', carId: '', from: '', to: '' })} className="sm:w-auto">
+                        <Button variant="outline" onClick={() => setParams({}, { replace: true })} className="sm:w-auto">
                             Сбросить фильтры
                         </Button>
                     </div>
@@ -66,13 +83,13 @@ export default function PartnerBookingsPage() {
             </div>
 
             <div className="mt-4">
-                {list.isPending ? (
+                {list.isPending && !fromError && !toError ? (
                     <div className="space-y-3" aria-hidden>
                         {Array.from({ length: 3 }, (_, i) => (
                             <Skeleton key={i} className="h-28 rounded-3xl" />
                         ))}
                     </div>
-                ) : list.isError ? (
+                ) : list.isError && !list.data ? (
                     <div className="rounded-3xl border border-line bg-surface p-8">
                         <h2 className="text-lg font-bold text-fg">Не удалось загрузить брони</h2>
                         <p className="mt-1 text-sm text-muted">{errorMessage(list.error)}</p>
@@ -82,7 +99,7 @@ export default function PartnerBookingsPage() {
                             </Button>
                         </div>
                     </div>
-                ) : items.length === 0 ? (
+                ) : items.length === 0 && (fromError || toError) ? null : items.length === 0 ? (
                     <div className="rounded-3xl border border-line bg-surface p-8">
                         <CalendarClock className="mb-3 size-6 text-muted" aria-hidden />
                         <h2 className="text-lg font-bold text-fg">{dirty ? 'По этим фильтрам броней нет' : 'Броней пока нет'}</h2>
@@ -90,7 +107,7 @@ export default function PartnerBookingsPage() {
                 ) : (
                     <ul className="space-y-3">
                         {items.map((b) => (
-                            <BookingRow key={b.id} booking={b} carName={names[b.carId] ?? 'Автомобиль'} now={now} />
+                            <BookingRow key={b.id} booking={b} carName={names[b.carId] ?? 'Автомобиль'} now={now} listSearch={search} />
                         ))}
                     </ul>
                 )}

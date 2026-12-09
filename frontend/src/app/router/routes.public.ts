@@ -2,6 +2,8 @@ import type { RouteObject } from 'react-router'
 
 /** Каталог и карточка машины: открыты без токена. */
 export const publicRoutes: RouteObject[] = [
+  { path: 'terms', lazy: () => import('@/features/legal/LegalPages').then((m) => ({ Component: m.TermsPage })) },
+  { path: 'privacy', lazy: () => import('@/features/legal/LegalPages').then((m) => ({ Component: m.PrivacyPage })) },
   { path: 'cars', lazy: () => import('@/features/cars/pages/CatalogPage').then((m) => ({ Component: m.default })) },
   { path: 'cars/:carId', lazy: () => import('@/features/cars/pages/CarPage').then((m) => ({ Component: m.default })) },
 ]

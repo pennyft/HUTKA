@@ -34,7 +34,14 @@ public class GroupTripChatController {
 
     @MessageMapping("/group-trips/{tripId}/chat")
     public void send(@DestinationVariable String tripId, @Payload ChatMessageRequest request, Principal principal) {
-        chatService.send(userId(principal), parseTripId(tripId), request == null ? null : request.body());
+        if (request == null || request.body() == null || !request.body().isTextual()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Введите текст сообщения");
+        }
+        String body = request.body().textValue();
+        if (body.indexOf('\0') >= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Текст сообщения содержит недопустимый символ");
+        }
+        chatService.send(userId(principal), parseTripId(tripId), body);
     }
 
     @MessageExceptionHandler

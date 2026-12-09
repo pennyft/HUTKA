@@ -2,8 +2,8 @@ package com.hutka.backend.favorites.service;
 
 import com.hutka.backend.car.Car;
 import com.hutka.backend.car.CarRepository;
+import com.hutka.backend.car.catalog.CarSpecifications;
 import com.hutka.backend.car.dto.CarResponse;
-import com.hutka.backend.car.enums.ModerationStatus;
 import com.hutka.backend.car.service.CarService;
 import com.hutka.backend.favorites.Favorite;
 import com.hutka.backend.favorites.FavoriteRepository;
@@ -45,11 +45,12 @@ public class FavoriteService {
         if (ids.isEmpty()) {
             return List.of();
         }
-        Map<UUID, Car> byId = cars.findAllById(ids).stream().collect(Collectors.toMap(Car::getId, Function.identity()));
+        Map<UUID, Car> byId = cars.findAll(CarSpecifications.publiclyVisible().and((root, query, cb) -> root.get("id").in(ids)))
+                .stream().collect(Collectors.toMap(Car::getId, Function.identity()));
         List<CarResponse> result = new ArrayList<>();
         for (UUID id : ids) {
             Car car = byId.get(id);
-            if (car != null && car.getModerationStatus() == ModerationStatus.approved && !car.isHidden()) {
+            if (car != null) {
                 result.add(toResponse(car));
             }
         }

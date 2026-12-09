@@ -50,6 +50,7 @@ export function ReopenBox({ ticketId, state, newTicketTo }: Props) {
             value={message}
             maxLength={TEXT_MAX}
             rows={3}
+            placeholder="Что осталось нерешённым"
             onChange={(e) => setMessage(e.target.value)}
             className="w-full resize-y rounded-xl border border-line bg-surface px-3.5 py-3 text-sm text-fg focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           />

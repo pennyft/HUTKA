@@ -10,4 +10,4 @@ import java.util.UUID;
 /** Выплата (10.6, 21.4). amount — сумма партнёру за вычетом комиссии; commissionDeducted — удержанная комиссия. */
 public record PayoutResponse(UUID id, UUID partnerId, LocalDate periodStart, LocalDate periodEnd, BigDecimal amount,
                              BigDecimal commissionDeducted, String currency, PayoutStatus status, Instant paidAt,
-                             Instant createdAt) {}
+                             Instant createdAt, boolean simulated) {}

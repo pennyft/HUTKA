@@ -1,8 +1,10 @@
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
+import { PAYMENT_KIND_LABEL } from '@/shared/lib/payments'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
+import { SimulatedMoneyBadge } from '@/shared/ui/SimulatedMoney'
 import { ADMIN_PAGE_SIZE } from '../api'
 import { ExportButton } from '../components/ExportButton'
 import { FinanceTabs } from '../components/FinanceTabs'
@@ -54,17 +56,21 @@ export default function AdminCommissionsPage() {
             <table className="w-full min-w-[40rem] text-left text-sm">
               <thead className="border-b border-line text-xs text-muted">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Списано</th>
+                  <th className="px-4 py-3 font-medium">Операция</th>
                   <th className="px-4 py-3 font-medium">Бронь</th>
                   <th className="px-4 py-3 text-right font-medium">Сумма</th>
-                  <th className="px-4 py-3 text-right font-medium">Процент</th>
+                  <th className="px-4 py-3 text-right font-medium">Ставка при списании</th>
                   <th className="px-4 py-3 text-right font-medium">Комиссия</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {items.map((c) => (
-                  <tr key={c.bookingId} className="transition-colors hover:bg-surface-2">
-                    <td className="px-4 py-3 text-xs text-muted">{formatDateTime(c.chargedAt)}</td>
+                  <tr key={c.id} className="transition-colors hover:bg-surface-2">
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-fg">{PAYMENT_KIND_LABEL[c.kind]}</p>
+                      <p className="my-1 text-xs text-muted">{formatDateTime(c.chargedAt)}</p>
+                      {c.simulated && <SimulatedMoneyBadge />}
+                    </td>
                     <td className="px-4 py-3">
                       <Link to={`/admin/bookings/${c.bookingId}`} className="font-mono text-xs font-semibold text-fg hover:underline">
                         {c.bookingId.slice(0, 8)}

@@ -37,10 +37,11 @@ public class PricingService {
     public PriceBreakdown calculateFinal(Instant actualStart, Instant actualEnd, Instant plannedEnd,
                                          BigDecimal pricePerHour, boolean discountApplies) {
         Instant withinPlanEnd = actualEnd.isBefore(plannedEnd) ? actualEnd : plannedEnd;
-        BigDecimal overdueHours = hoursBetween(plannedEnd, actualEnd);
+        Instant overdueStart = actualStart.isAfter(plannedEnd) ? actualStart : plannedEnd;
+        BigDecimal overdueHours = hoursBetween(overdueStart, actualEnd);
 
         BigDecimal base = amount(actualStart, withinPlanEnd, pricePerHour, BigDecimal.ONE);
-        BigDecimal overdue = amount(plannedEnd, actualEnd, pricePerHour, BookingRules.OVERDUE_MULTIPLIER);
+        BigDecimal overdue = amount(overdueStart, actualEnd, pricePerHour, BookingRules.OVERDUE_MULTIPLIER);
 
         BigDecimal subtotal = base.add(overdue);
         BigDecimal discount = discountApplies

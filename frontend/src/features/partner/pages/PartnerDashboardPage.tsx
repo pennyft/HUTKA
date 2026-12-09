@@ -11,6 +11,7 @@ import { useNow } from '@/features/bookings/useNow'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
+import { SimulatedMoneyNotice } from '@/shared/ui/SimulatedMoney'
 import { BookingRow } from '../components/BookingRow'
 import { monthKey, monthTitle } from '../analyticsLogic'
 import { sortPartnerBookings } from '../bookingsLogic'
@@ -84,12 +85,17 @@ export default function PartnerDashboardPage() {
                 </div>
             ) : (
                 s && (
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        <Stat label="Доход за месяц" value={formatMoney(s.monthIncome, currency)} onClick={() => setIncomeOpen((o) => !o)} active={incomeOpen} />
-                        <Stat label="Аренд за месяц" value={String(s.monthRentals)} />
-                        <Stat label="Средний рейтинг" value={s.ratingAvg !== null ? s.ratingAvg.toFixed(1).replace('.', ',') : '—'} />
-                        <Stat label="Ближайшая бронь" value={s.nextBooking ? formatMoment(s.nextBooking.plannedStartAt) : 'нет'} />
-                    </div>
+                    <>
+                        {analytics.data.revenueByMonth.at(-1)?.includesSimulated && (
+                            <SimulatedMoneyNotice>Доход за месяц включает тестовые операции без перевода денег.</SimulatedMoneyNotice>
+                        )}
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                            <Stat label="Доход за месяц" value={formatMoney(s.monthIncome, currency)} onClick={() => setIncomeOpen((o) => !o)} active={incomeOpen} />
+                            <Stat label="Аренд за месяц" value={String(s.monthRentals)} />
+                            <Stat label="Средний рейтинг" value={s.ratingAvg !== null ? s.ratingAvg.toFixed(1).replace('.', ',') : '—'} />
+                            <Stat label="Ближайшая бронь" value={s.nextBooking ? formatMoment(s.nextBooking.plannedStartAt) : 'нет'} />
+                        </div>
+                    </>
                 )
             )}
 
@@ -114,6 +120,7 @@ export default function PartnerDashboardPage() {
                                         <span className="shrink-0 text-right">
                       <span className="block font-semibold text-fg">{formatMoney(t.partnerAmount, income.data.currency)}</span>
                       <span className="text-xs text-muted">комиссия {formatMoney(t.commissionAmount, income.data.currency)}</span>
+                      {t.includesSimulated && <span className="block text-xs font-medium text-fg">Включает тестовые операции</span>}
                     </span>
                                     </li>
                                 ))}

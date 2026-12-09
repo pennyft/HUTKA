@@ -16,6 +16,7 @@ import com.hutka.backend.disputes.DisputeRepository;
 import com.hutka.backend.disputes.enums.DisputeStatus;
 import com.hutka.backend.payments.PaymentRepository;
 import com.hutka.backend.payments.enums.PaymentStatus;
+import com.hutka.backend.payments.gateway.PaymentGateway;
 import com.hutka.backend.support.TicketRepository;
 import com.hutka.backend.support.enums.TicketPriority;
 import com.hutka.backend.support.enums.TicketStatus;
@@ -61,6 +62,7 @@ public class AdminDashboardService {
     private final UserRepository users;
     private final CarRepository cars;
     private final BookingRepository bookings;
+    private final PaymentGateway gateway;
 
     @Value("${app.payments.timezone:Europe/Minsk}")
     private String timezone;
@@ -97,8 +99,9 @@ public class AdminDashboardService {
                 new DashboardResponse.Cars(approved, approved - hidden, hidden,
                         adminCars.countByModerationStatus(ModerationStatus.pending)),
                 new DashboardResponse.Bookings(bookingsTotal, byStatus, stats.countBookingsSince(since)),
-                new DashboardResponse.Finance(totals.getAmount(), totals.getCommission(), totals.getPartnerAmount(),
-                        totals.getPaymentsCount()),
+                new DashboardResponse.Finance(totals.getGrossCharged(), totals.getRefunded(), totals.getCommission(),
+                        totals.getPartnerAmount(), totals.getPaymentsCount(), "fake".equals(gateway.providerName())
+                                || payments.existsByProviderAndCreatedAtGreaterThanEqualAndCreatedAtLessThan("fake", since, end)),
                 new DashboardResponse.Queues(adminUsers.countByVerificationStatus(VerificationStatus.pending),
                         adminCars.countByModerationStatus(ModerationStatus.pending),
                         disputes.countByStatus(DisputeStatus.open),

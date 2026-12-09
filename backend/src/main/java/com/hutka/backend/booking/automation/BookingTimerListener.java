@@ -24,7 +24,7 @@ public class BookingTimerListener {
     @EventListener
     public void onCreated(BookingCreatedEvent event) {
         jobScheduler.scheduleStartTimeout(event.bookingId(),
-                event.plannedStartAt().plus(BookingRules.NO_SHOW_TIMEOUT));
+                BookingRules.startDeadline(event.plannedStartAt(), event.plannedEndAt()));
         if (event.awaitingPartnerResponse()) {
             jobScheduler.scheduleRequestTimeout(event.bookingId(),
                     event.createdAt().plus(BookingRules.REQUEST_TO_BOOK_RESPONSE_TIMEOUT));

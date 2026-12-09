@@ -3,6 +3,9 @@ package com.hutka.backend.auth;
 import com.hutka.backend.auth.dto.*;
 import com.hutka.backend.auth.service.AuthService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,7 +33,9 @@ public class AuthController {
 
     /** Всегда 200, даже если email неизвестен или уже подтверждён — чтобы нельзя было перебирать адреса. */
     @PostMapping("/resend-code")
-    public ResponseEntity<Void> resendCode(@RequestParam String email) {
+    public ResponseEntity<Void> resendCode(
+            @RequestParam @NotBlank(message = "Введите email") @Email(message = "Введите корректный email")
+            @Size(max = 254, message = "Email не длиннее 254 символов") String email) {
         authService.resendCode(email);
         return ResponseEntity.ok().build();
     }

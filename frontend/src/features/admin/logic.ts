@@ -27,7 +27,9 @@ export function reasonProblem(reason: string): string | null {
 
 /** Пароль администратора: 12–72 символа (AdminChangePasswordRequest). BCrypt учитывает только 72 байта, а кириллица занимает по 2: предупреждаем. */
 export function passwordProblem(current: string, next: string, repeat: string): string | null {
-  if (!current) return 'Введите текущий пароль'
+  if (!current.trim()) return 'Введите текущий пароль'
+  if (current.length > 4096) return 'Текущий пароль слишком длинный'
+  if (!next.trim()) return 'Введите новый пароль'
   if (next.length < 12) return 'Новый пароль: не меньше 12 символов'
   if (next.length > 72) return 'Новый пароль: не больше 72 символов'
   if (new TextEncoder().encode(next).length > 72) return 'Пароль длиннее 72 байт (русские буквы занимают по 2 байта): сделайте его короче'

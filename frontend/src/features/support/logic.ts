@@ -12,6 +12,7 @@ export function supportBase(cabinet: Cabinet): string {
 }
 
 export type StatusFilter = 'all' | 'open' | 'closed'
+export const SUPPORT_LIST_QUERY_KEY = ['support', 'list'] as const
 
 export function parseStatusFilter(v: string | null): StatusFilter {
   return v === 'open' || v === 'closed' ? v : 'all'

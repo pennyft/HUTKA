@@ -7,8 +7,10 @@ import com.hutka.backend.payments.Payment;
 import com.hutka.backend.payments.PaymentRepository;
 import com.hutka.backend.payments.PayoutRepository;
 import com.hutka.backend.payments.dto.PayoutResponse;
+import com.hutka.backend.payments.enums.PaymentKind;
 import com.hutka.backend.payments.enums.PaymentStatus;
 import com.hutka.backend.payments.enums.PayoutStatus;
+import com.hutka.backend.payments.gateway.PaymentGateway;
 import com.hutka.backend.payments.service.PartnerPayoutService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +38,7 @@ public class AdminFinanceService {
 
     private final PaymentRepository payments;
     private final PayoutRepository payouts;
+    private final PaymentGateway gateway;
 
     @Value("${app.payments.timezone:Europe/Minsk}")
     private String timezone;
@@ -46,11 +49,17 @@ public class AdminFinanceService {
     public FinanceSummaryResponse summary(Instant from, Instant to) {
         Instant[] range = resolve(from, to);
         PaymentRepository.Totals totals = payments.totals(PaymentStatus.succeeded, range[0], range[1]);
-        long failed = payments.countByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(PaymentStatus.failed, range[0], range[1]);
-        return new FinanceSummaryResponse(range[0], range[1], currency, totals.getPaymentsCount(), totals.getAmount(),
-                totals.getCommission(), totals.getPartnerAmount(), failed,
+        long failed = payments.countByStatusAndKindNotAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+                PaymentStatus.failed, PaymentKind.refund, range[0], range[1]);
+        boolean includesSimulated = "fake".equals(gateway.providerName())
+                || payments.existsByProviderAndCreatedAtGreaterThanEqualAndCreatedAtLessThan("fake", range[0], range[1])
+                || payments.existsByProviderAndStatusAndPayoutIdIsNull("fake", PaymentStatus.succeeded)
+                || payouts.existsByProvider("fake");
+        return new FinanceSummaryResponse(range[0], range[1], currency, totals.getPaymentsCount(), totals.getGrossCharged(),
+                totals.getRefunded(), totals.getCommission(), totals.getPartnerAmount(), failed,
                 payouts.sumByStatus(PayoutStatus.paid),
-                payments.accruedBalanceAll(PaymentStatus.succeeded).add(payouts.sumByStatus(PayoutStatus.pending)));
+                payments.accruedBalanceAll(PaymentStatus.succeeded).add(payouts.sumByStatus(PayoutStatus.pending)),
+                includesSimulated);
     }
 
     @Transactional(readOnly = true)
@@ -59,8 +68,8 @@ public class AdminFinanceService {
         Page<Payment> result = payments.findByStatusAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDesc(
                 PaymentStatus.succeeded, range[0], range[1], pageable(page, size));
         return new AdminPage<>(result.getTotalElements(), result.getContent().stream()
-                .map(p -> new CommissionItemResponse(p.getBookingId(), p.getPartnerId(), p.getAmount(),
-                        p.getCommissionPercent(), p.getCommissionAmount(), p.getCreatedAt()))
+                .map(p -> new CommissionItemResponse(p.getId(), p.getBookingId(), p.getPartnerId(), p.getKind(), p.getAmount(),
+                        p.getCommissionPercent(), p.getCommissionAmount(), p.getCreatedAt(), p.isSimulated()))
                 .toList());
     }
 

@@ -39,13 +39,17 @@ public class PayoutTx {
      * откатывается (выплата не создаётся), и деньги не будут выплачены дважды.
      */
     @Transactional
-    public Optional<UUID> create(UUID partnerId, Instant cutoff) {
-        List<Payment> rows = payments.findByPartnerIdAndStatusAndPayoutIdIsNullAndCreatedAtBeforeOrderByCreatedAt(
-                partnerId, PaymentStatus.succeeded, cutoff);
+    public Optional<UUID> create(UUID partnerId, String provider, Instant cutoff) {
+        List<Payment> rows = payments.findUnpaid(partnerId, PaymentStatus.succeeded, provider, cutoff);
         if (rows.isEmpty()) {
             return Optional.empty();
         }
         BigDecimal amount = PaymentRules.sum(rows.stream().map(Payment::getPartnerAmount).toList());
+        // Возвраты по спорам хранятся с отрицательной долей партнёра. Если в сумме выплачивать нечего (payouts.amount > 0),
+        // строки остаются неоплаченными и переносятся на следующую неделю: сумма вернётся в плюс после новых поездок.
+        if (amount.signum() <= 0) {
+            return Optional.empty();
+        }
         BigDecimal commission = PaymentRules.sum(rows.stream().map(Payment::getCommissionAmount).toList());
         PaymentRules.Period period = PaymentRules.period(rows.get(0).getCreatedAt(),
                 rows.get(rows.size() - 1).getCreatedAt(), ZoneId.of(timezone));
@@ -57,6 +61,7 @@ public class PayoutTx {
                 .amount(amount)
                 .commissionDeducted(commission)
                 .currency(currency)
+                .provider(provider)
                 .status(PayoutStatus.pending)
                 .build());
         UUID payoutId = payout.getId();
@@ -69,11 +74,13 @@ public class PayoutTx {
 
     /** Начинает попытку перечисления: pending → запрос к шлюзу (попытка +1). Уже выплаченная — пусто. */
     @Transactional
-    public Optional<PaymentGateway.PayoutRequest> begin(UUID payoutId, String description) {
+    public Optional<PaymentGateway.PayoutRequest> begin(UUID payoutId, String provider, String description) {
         Payout payout = payouts.findById(payoutId).orElse(null);
-        if (payout == null || payout.getStatus() != PayoutStatus.pending) {
+        if (payout == null || payout.getStatus() != PayoutStatus.pending
+                || (payout.getProvider() != null && !payout.getProvider().equals(provider))) {
             return Optional.empty();
         }
+        payout.setProvider(provider);
         payout.setAttempts(payout.getAttempts() + 1);
         payout.setUpdatedAt(Instant.now());
         return Optional.of(new PaymentGateway.PayoutRequest(payout.getId(), payout.getPartnerId(), payout.getAmount(),

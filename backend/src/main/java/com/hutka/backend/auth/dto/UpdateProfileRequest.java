@@ -1,5 +1,7 @@
 package com.hutka.backend.auth.dto;
 
+import com.hutka.backend.auth.validation.PhoneNumber;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -7,7 +9,9 @@ import jakarta.validation.constraints.Size;
  * Email и дата рождения не редактируются.
  */
 public record UpdateProfileRequest(
-        @Size(max = 100) String firstName,
-        @Size(max = 100) String lastName,
-        @Size(max = 30) String phone
+        @Pattern(regexp = "(?Us).*\\S.*", message = "Введите имя")
+        @Size(max = 100, message = "Имя не длиннее 100 символов") String firstName,
+        @Pattern(regexp = "(?Us).*\\S.*", message = "Введите фамилию")
+        @Size(max = 100, message = "Фамилия не длиннее 100 символов") String lastName,
+        @PhoneNumber @Size(max = 30, message = "Телефон не длиннее 30 символов") String phone
 ) {}

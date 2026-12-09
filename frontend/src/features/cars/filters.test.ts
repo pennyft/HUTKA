@@ -32,6 +32,10 @@ describe('parseFilters', () => {
   it('нецелое число мест не принимается', () => {
     expect(parse('seats=4.5').seats).toBeUndefined()
   })
+  it('цены не интерпретируются как шестнадцатеричные числа', () => {
+    expect(parse('minPrice=0x10&maxPrice=25,5').minPrice).toBeUndefined()
+    expect(parse('minPrice=0x10&maxPrice=25,5').maxPrice).toBe(25.5)
+  })
 })
 
 describe('toSearchParams', () => {

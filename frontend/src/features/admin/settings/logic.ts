@@ -30,7 +30,10 @@ export function settingsProblems(v: SettingsValues): Partial<Record<keyof Settin
   if (Number.isNaN(c) || c < 0 || c > 100) out.commissionPercent = 'Комиссия: число от 0 до 100, до двух знаков'
   const t = parseDecimal(v.minRatingThreshold)
   if (Number.isNaN(t) || t < 1 || t > 5) out.minRatingThreshold = 'Порог рейтинга: число от 1 до 5, до двух знаков'
-  if (!/^\d+$/.test(v.minRatingsCount.trim()) || Number(v.minRatingsCount) < 1) out.minRatingsCount = 'Минимум оценок: целое число не меньше 1'
+  const count = Number(v.minRatingsCount)
+  if (!/^\d+$/.test(v.minRatingsCount.trim()) || count < 1 || count > 2_147_483_647) {
+    out.minRatingsCount = 'Введите целое число от 1 до 2 147 483 647'
+  }
   return out
 }
 

@@ -49,6 +49,7 @@ export const carSchema = z.object({
     inspectionExpiryDate: z
         .string()
         .min(1, 'Укажите дату окончания техосмотра')
+        .date('Укажите корректную дату окончания техосмотра')
         .refine((v) => v >= todayLocal(), 'Техосмотр не должен быть просрочен'),
     bookingMode: z.string().refine((v): boolean => v === 'instant' || v === 'request_to_book', 'Выберите режим бронирования'),
 })

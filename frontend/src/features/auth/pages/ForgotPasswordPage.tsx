@@ -4,13 +4,14 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link } from 'react-router'
 import { authApi } from '../api'
-import { errorMessage } from '@/api/errors'
+import { errorMessage, requestFieldErrors } from '@/api/errors'
+import { emailSchema } from '@/shared/lib/inputValidation'
 import { Button } from '@/shared/ui/Button'
 import { TextField } from '@/shared/ui/fields'
 import { toast } from '@/shared/ui/toast'
 
 const schema = z.object({
-  email: z.string().trim().min(1, 'Введите email').max(254, 'Не больше 254 символов').email('Введите корректный email'),
+  email: emailSchema,
 })
 type FormValues = z.infer<typeof schema>
 
@@ -25,15 +26,18 @@ export default function ForgotPasswordPage() {
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) })
+  } = useForm<FormValues>({ resolver: zodResolver(schema), mode: 'onTouched' })
 
   async function onSubmit({ email }: FormValues) {
     try {
       await authApi.forgotPassword(email)
       setSentTo(email)
     } catch (e) {
-      toast.error(errorMessage(e))
+      const { email: message } = requestFieldErrors(e, ['email'])
+      if (message) setError('email', { message })
+      else toast.error(errorMessage(e))
     }
   }
 
@@ -69,7 +73,7 @@ export default function ForgotPasswordPage() {
         <p className="mt-1 text-sm text-muted">Введите email, и мы отправим ссылку для создания нового пароля.</p>
       </div>
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
-        <TextField label="Email" type="email" placeholder="name@example.com" autoComplete="email" error={errors.email?.message} {...register('email')} />
+        <TextField label="Email" type="email" maxLength={254} autoComplete="email" error={errors.email?.message} {...register('email')} />
         <div className="pt-2">
           <Button type="submit" loading={isSubmitting}>
             {isSubmitting ? 'Отправляем…' : 'Отправить ссылку'}
