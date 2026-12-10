@@ -11,6 +11,7 @@ import { bookingsApi } from '../api'
 import { BookingStatusBadge } from '../components/BookingStatusBadge'
 import { ExtendTrip } from '../components/ExtendTrip'
 import { PhaseInfo } from '../components/PhaseInfo'
+import { ReportTripIssue } from '../components/ReportTripIssue'
 import { InspectionRecords } from '../components/InspectionRecords'
 import { TripActions } from '../trip/TripActions'
 import { RatingForm } from '../components/RatingForm'
@@ -161,6 +162,7 @@ function Detail({ booking }: { booking: Booking }) {
             <section className={cardClass} aria-live="polite">
                 <PhaseInfo booking={booking} now={now} />
                 <ExtendTrip booking={booking} now={now} />
+                <ReportTripIssue key={booking.id} bookingId={booking.id} active={phase === 'active'} />
 
                 {actionError && (
                     <p role="alert" className="mt-3 rounded-xl border border-danger/40 bg-surface-2 p-3 text-sm text-fg">

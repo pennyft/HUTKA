@@ -31,7 +31,9 @@ public record AdminTicketDetailResponse(
         UUID closedByAdminId,
         String closedByAdminName,
         Instant reopenedAt,
-        List<Message> messages) {
+        List<Message> messages,
+        UUID tripBookingId,
+        List<String> photos) {
 
     public record Requester(UUID id, String name, String email, String phone, boolean partner) {}
 

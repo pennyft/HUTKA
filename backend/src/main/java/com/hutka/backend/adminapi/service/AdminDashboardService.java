@@ -114,7 +114,8 @@ public class AdminDashboardService {
                         tickets.countByStatus(TicketStatus.open),
                         tickets.countByStatusAndPriority(TicketStatus.open, TicketPriority.urgent),
                         stats.countOverdueTrips(BookingStatus.active, now),
-                        stats.countPayments(PaymentKind.refund, PaymentStatus.failed)),
+                        stats.countPayments(PaymentKind.refund, PaymentStatus.failed),
+                        tickets.countByTripBookingIdIsNotNullAndStatus(TicketStatus.open)),
                 counts(stats.registrationsPerDay(zone.getId(), since), firstDay, period),
                 counts(stats.bookingsPerDay(zone.getId(), since), firstDay, period),
                 amounts(stats.commissionPerDay(zone.getId(), since), firstDay, period),
@@ -123,19 +124,19 @@ public class AdminDashboardService {
 
     @Transactional(readOnly = true)
     public AdminPage<DashboardAttentionItem> attention(DashboardAttentionItem.Kind kind, int page) {
-        Pageable pageable = PageRequest.of(Math.max(page, 0), ATTENTION_PAGE_SIZE);
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), ATTENTION_PAGE_SIZE);
         return switch (kind) {
             case overdue_trip -> {
                 var trips = stats.overdueTrips(BookingStatus.active, Instant.now(), pageable);
                 yield new AdminPage<>(trips.getTotalElements(), trips.stream().map(b ->
-                        new DashboardAttentionItem(b.getId(), b.getId(), null, b.getPlannedEndAt(), null, null, false))
+                        new DashboardAttentionItem(b.getId(), b.getId(), null, b.getPlannedEndAt(), null, null, false, null))
                         .toList());
             }
             case failed_refund -> {
                 var refunds = stats.failedRefunds(PaymentKind.refund, PaymentStatus.failed, pageable);
                 yield new AdminPage<>(refunds.getTotalElements(), refunds.stream().map(p ->
                         new DashboardAttentionItem(p.getId(), p.getBookingId(), p.getDisputeId(), p.getUpdatedAt(),
-                                p.getAmount().abs(), p.getCurrency(), "fake".equals(p.getProvider())))
+                                p.getAmount().abs(), p.getCurrency(), "fake".equals(p.getProvider()), null))
                         .toList());
             }
             case open_dispute -> {
@@ -144,8 +145,15 @@ public class AdminDashboardService {
                 yield new AdminPage<>(disputes.countByStatus(DisputeStatus.open),
                         disputes.findByStatus(DisputeStatus.open, oldest).stream().map(d ->
                                 new DashboardAttentionItem(d.getId(), d.getBookingId(), d.getId(),
-                                        d.getCreatedAt(), null, null, false))
+                                        d.getCreatedAt(), null, null, false, null))
                                 .toList());
+            }
+            case trip_issue -> {
+                var reports = tickets.findByTripBookingIdIsNotNullAndStatus(TicketStatus.open,
+                        pageable.withSort(Sort.by("createdAt", "id")));
+                yield new AdminPage<>(reports.getTotalElements(), reports.stream().map(t ->
+                        new DashboardAttentionItem(t.getId(), t.getTripBookingId(), null,
+                                t.getCreatedAt(), null, null, false, t.getSubject())).toList());
             }
         };
     }

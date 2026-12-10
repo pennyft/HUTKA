@@ -5,6 +5,9 @@ import com.hutka.backend.support.enums.TicketCategory;
 import com.hutka.backend.support.enums.TicketPriority;
 import com.hutka.backend.support.enums.TicketStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -20,6 +23,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -43,6 +48,15 @@ public class Ticket {
 
     @Column(name = "user_id", updatable = false)
     private UUID userId;
+
+    @Column(name = "trip_booking_id", updatable = false)
+    private UUID tripBookingId;
+
+    @ElementCollection
+    @CollectionTable(name = "ticket_photos", joinColumns = @JoinColumn(name = "ticket_id"))
+    @Column(name = "url", nullable = false, length = 1024)
+    @Builder.Default
+    private List<String> photos = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16, updatable = false)

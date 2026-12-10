@@ -42,6 +42,7 @@ export interface TicketMessage {
 /** GET /tickets/{id}. Первое сообщение переписки это description, затем messages по времени. */
 export interface TicketDetail extends Ticket {
   description: string
+  photos?: string[]
   messages: TicketMessage[]
 }
 

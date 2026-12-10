@@ -11,6 +11,7 @@ import type { DashboardAttentionKind, DashboardQueues } from '../types'
 import { Pager } from './Pager'
 
 const QUEUES = [
+  { kind: 'trip_issue', count: 'tripIssues', label: 'Проблемы в поездках', dateLabel: 'Обращение создано' },
   { kind: 'overdue_trip', count: 'overdueTrips', label: 'Просроченные поездки', dateLabel: 'Плановый возврат' },
   { kind: 'failed_refund', count: 'failedRefunds', label: 'Неудачные возвраты денег', dateLabel: 'Последняя попытка' },
   { kind: 'open_dispute', count: 'openDisputes', label: 'Открытые споры', dateLabel: 'Спор открыт' },
@@ -64,17 +65,20 @@ export function DashboardAttentionQueue({ queues }: { queues: DashboardQueues })
             {list.data.items.map((item) => (
               <li key={item.id}>
                 <Link
-                  to={item.disputeId ? `/admin/disputes/${item.disputeId}` : `/admin/bookings/${item.bookingId}`}
+                  to={category.kind === 'trip_issue' ? `/admin/tickets/${item.id}` :
+                    item.disputeId ? `/admin/disputes/${item.disputeId}` : `/admin/bookings/${item.bookingId}`}
                   className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 py-3 transition-colors hover:bg-surface-2"
                 >
                   <span>
-                    <span className="block text-sm font-semibold text-fg">Бронь {item.bookingId.slice(0, 8)}</span>
+                    <span className="block text-sm font-semibold text-fg">{item.subject ?? `Бронь ${item.bookingId.slice(0, 8)}`}</span>
                     <span className="block text-xs text-muted">{category.dateLabel} · {formatDateTime(item.at)}</span>
                   </span>
                   <span className="flex flex-wrap items-center gap-2">
                     {item.amount !== null && <span className="text-sm font-semibold text-fg">{formatMoney(item.amount, item.currency ?? undefined)}</span>}
                     {item.simulated && <SimulatedMoneyBadge />}
-                    <span className="text-xs font-medium text-fg underline">{item.disputeId ? 'Открыть спор' : 'Открыть бронь'}</span>
+                    <span className="text-xs font-medium text-fg underline">
+                      {category.kind === 'trip_issue' ? 'Открыть обращение' : item.disputeId ? 'Открыть спор' : 'Открыть бронь'}
+                    </span>
                   </span>
                 </Link>
               </li>

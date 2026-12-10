@@ -202,7 +202,8 @@ public class AdminTicketService {
                 ticket.getReopenedAt(),
                 thread.stream().map(m -> new AdminTicketDetailResponse.Message(m.getId(), m.getAuthorType(),
                         m.getAuthorType() == TicketAuthorType.admin ? m.getAuthorAdminId() : m.getAuthorUserId(),
-                        authorName(m, userById, adminById), m.getBody(), m.getCreatedAt())).toList());
+                        authorName(m, userById, adminById), m.getBody(), m.getCreatedAt())).toList(),
+                ticket.getTripBookingId(), List.copyOf(ticket.getPhotos()));
     }
 
     private static String authorName(TicketMessage m, Map<UUID, User> userById, Map<UUID, Admin> adminById) {

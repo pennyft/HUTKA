@@ -6,6 +6,7 @@ import com.hutka.backend.adminapi.dto.AdminPage;
 import com.hutka.backend.adminapi.service.AdminBookingService;
 import com.hutka.backend.booking.enums.BookingStatus;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,7 +43,7 @@ public class AdminBookingController {
     }
 
     @PostMapping("/{id}/force-close")
-    public AdminBookingDetailResponse forceClose(@PathVariable UUID id) {
-        return bookingService.forceClose(id);
+    public AdminBookingDetailResponse forceClose(@PathVariable UUID id, @AuthenticationPrincipal UUID adminId) {
+        return bookingService.forceClose(id, adminId);
     }
 }

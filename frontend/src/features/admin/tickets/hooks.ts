@@ -48,6 +48,7 @@ export function useCloseTicket(id: string) {
     onSuccess: (detail) => {
       qc.setQueryData(ticketKey(id), detail)
       toast.success('Обращение закрыто, пользователь получит уведомление.')
+      void qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] })
     },
     onError: (e) => toast.error(errorMessage(e)),
     onSettled: () => {

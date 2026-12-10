@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
+import { PhotoGrid } from '@/features/bookings/components/PhotoGrid'
 import { useNow } from '@/features/bookings/useNow'
 import { formatDateTime } from '@/shared/lib/format'
 import { Button } from '@/shared/ui/Button'
@@ -91,6 +92,11 @@ export default function TicketPage() {
                 <span>создано {formatDateTime(ticket.createdAt)}</span>
             </p>
 
+            {!!ticket.photos?.length && (
+                <section className="mt-5 rounded-3xl border border-line bg-surface p-5">
+                    <PhotoGrid title="Фото из обращения" urls={ticket.photos} />
+                </section>
+            )}
             <ol aria-label="Переписка" className="mt-5 space-y-3">
                 {items.map((m) => (
                     <MessageBubble key={m.id} item={m} now={now} />

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
+import { PhotoGrid } from '@/features/bookings/components/PhotoGrid'
 import { useNow } from '@/features/bookings/useNow'
 import { CATEGORY_LABEL } from '@/features/support/labels'
 import { TextAreaField } from '@/features/support/components/FormFields'
@@ -77,6 +78,11 @@ export default function AdminTicketPage() {
           <span>создано {formatDateTime(t.createdAt)}</span>
         </p>
         {waiting && <p className="mt-1 text-sm font-medium text-danger">{waiting}</p>}
+        {t.tripBookingId && (
+          <Link to={`/admin/bookings/${t.tripBookingId}#timeline-title`} className="mt-2 inline-block text-sm font-medium underline">
+            Открыть бронь и историю поездки
+          </Link>
+        )}
       </div>
 
       <section className="rounded-3xl border border-line bg-surface p-5">
@@ -102,6 +108,11 @@ export default function AdminTicketPage() {
         )}
       </section>
 
+      {!!t.photos?.length && (
+        <section className="rounded-3xl border border-line bg-surface p-5">
+          <PhotoGrid title="Фото из обращения" urls={t.photos} />
+        </section>
+      )}
       <ol aria-label="Переписка" className="space-y-3">
         {items.map((m) => {
           const mine = m.authorType === 'admin'

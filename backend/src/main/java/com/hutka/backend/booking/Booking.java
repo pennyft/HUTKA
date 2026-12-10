@@ -90,6 +90,16 @@ public class Booking {
     @Builder.Default
     private List<String> photosAfter = new ArrayList<>();
 
+    @ElementCollection
+    @CollectionTable(name = "booking_history", joinColumns = @JoinColumn(name = "booking_id"))
+    @OrderColumn(name = "position")
+    @Builder.Default
+    private List<BookingHistoryEntry> history = new ArrayList<>();
+
+    public void recordHistory(String event, Instant at, String actor, UUID actorId, String detail, Instant newEndAt) {
+        history.add(new BookingHistoryEntry(event, at, actor, actorId, detail, newEndAt));
+    }
+
     /** Цена за час на момент создания брони (раздел 10.3): последующие правки цены машины её не меняют. */
     @Column(name = "price_per_hour", nullable = false, precision = 10, scale = 2)
     private BigDecimal pricePerHour;

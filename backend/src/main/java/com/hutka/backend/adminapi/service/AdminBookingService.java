@@ -21,6 +21,7 @@ import com.hutka.backend.disputes.Dispute;
 import com.hutka.backend.payments.Payment;
 import com.hutka.backend.payments.PaymentRepository;
 import com.hutka.backend.payments.enums.PaymentKind;
+import com.hutka.backend.payments.enums.PaymentStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -109,7 +110,8 @@ public class AdminBookingService {
         Map<UUID, User> usersById = users.findByIdIn(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
 
-        Payment payment = payments.findByBookingIdAndKind(bookingId, PaymentKind.trip_charge).orElse(null);
+        List<Payment> bookingPayments = payments.findByBookingIdOrderByCreatedAt(bookingId);
+        Payment payment = bookingPayments.stream().filter(p -> p.getKind() == PaymentKind.trip_charge).findFirst().orElse(null);
         Dispute dispute = disputes.findByBookingId(bookingId).orElse(null);
         AdminBookingSummary s = summary(b, car, usersById);
 
@@ -123,29 +125,44 @@ public class AdminBookingService {
                         payment.getCommissionAmount(), payment.getPartnerAmount(), payment.getCurrency(), payment.isSimulated()),
                 dispute == null ? null : new DisputeInfo(dispute.getId(), dispute.getStatus(), dispute.getDecision(),
                         dispute.getDamageAmount(), dispute.getCreatedAt(), dispute.getResolvedAt()),
-                timeline(b, payment, dispute));
+                timeline(b, car, bookingPayments, dispute));
     }
 
-    /** События с известным временем, по возрастанию. Момент отмены в БД не хранится — отмена видна по status. */
-    private static List<TimelineEvent> timeline(Booking b, Payment payment, Dispute dispute) {
+    static List<TimelineEvent> timeline(Booking b, Car car, List<Payment> payments, Dispute dispute) {
         List<TimelineEvent> events = new ArrayList<>();
-        add(events, "created", b.getCreatedAt());
-        add(events, "confirmed", b.getConfirmedAt());
-        add(events, "trip_started", b.getActualStartAt());
-        add(events, "overdue_escalated", b.getEscalatedAt());
-        add(events, "trip_finished", b.getActualEndAt());
-        add(events, "agreement_sent", b.getAgreementSentAt());
-        if (payment != null) add(events, "payment_created", payment.getCreatedAt());
+        UUID renter = b.getRenterId();
+        add(events, "created", b.getCreatedAt(), "renter", renter, null);
+        b.getHistory().forEach(e -> events.add(new TimelineEvent(e.event(), e.at(), e.actor(), e.actorId(),
+                "auto_cancelled".equals(e.event()) ? b.getDeclineReason() : e.detail(), e.newEndAt())));
+        if (events.stream().noneMatch(e -> e.event().equals("confirmed"))) {
+            add(events, "confirmed", b.getConfirmedAt(), null, null, null);
+        }
+        add(events, "pickup_ready", b.getPickupReadyAt(), "partner", car == null ? null : car.getPartnerId(), null);
+        add(events, "pickup_issue", b.getPickupIssueReportedAt(), "renter", renter, null);
+        add(events, "trip_started", b.getActualStartAt(), "renter", renter, null);
+        add(events, "overdue_escalated", b.getEscalatedAt(), "system", null, null);
+        if (events.stream().noneMatch(e -> e.event().equals("trip_finished") || e.event().equals("trip_force_closed"))) {
+            add(events, "trip_finished", b.getActualEndAt(), null, null, b.getReturnAddress());
+        }
+        add(events, "agreement_sent", b.getAgreementSentAt(), "system", null, null);
+        for (Payment payment : payments) {
+            String event = "payment_" + payment.getKind().name();
+            String amount = payment.getAmount().abs().toPlainString() + " " + payment.getCurrency();
+            add(events, event + "_created", payment.getCreatedAt(), null, null, amount);
+            if (payment.getStatus() != PaymentStatus.pending) {
+                add(events, event + "_" + payment.getStatus().name(), payment.getUpdatedAt(), "system", null, amount);
+            }
+        }
         if (dispute != null) {
-            add(events, "dispute_opened", dispute.getCreatedAt());
-            add(events, "dispute_resolved", dispute.getResolvedAt());
+            add(events, "dispute_opened", dispute.getCreatedAt(), null, null, null);
+            add(events, "dispute_resolved", dispute.getResolvedAt(), "admin", null, null);
         }
         events.sort(Comparator.comparing(TimelineEvent::at));
         return events;
     }
 
-    private static void add(List<TimelineEvent> events, String event, Instant at) {
-        if (at != null) events.add(new TimelineEvent(event, at));
+    private static void add(List<TimelineEvent> events, String event, Instant at, String actor, UUID actorId, String detail) {
+        if (at != null) events.add(new TimelineEvent(event, at, actor, actorId, detail, null));
     }
 
     private static AdminBookingSummary summary(Booking b, Car car, Map<UUID, User> usersById) {
@@ -162,8 +179,9 @@ public class AdminBookingService {
                 : new Party(u.getId(), u.getFirstName() + " " + u.getLastName(), u.getEmail(), u.getPhone());
     }
 
-    public AdminBookingDetailResponse forceClose(UUID bookingId) {
-        bookingService.forceCloseByAdmin(bookingId);
+    @Transactional
+    public AdminBookingDetailResponse forceClose(UUID bookingId, UUID adminId) {
+        bookingService.forceCloseByAdmin(bookingId, adminId);
         return get(bookingId);
     }
 }

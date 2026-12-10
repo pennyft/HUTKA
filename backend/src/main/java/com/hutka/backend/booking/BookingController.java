@@ -4,6 +4,7 @@ import com.hutka.backend.booking.agreement.AgreementService;
 import com.hutka.backend.booking.dto.*;
 import com.hutka.backend.booking.enums.BookingStatus;
 import com.hutka.backend.booking.service.BookingService;
+import com.hutka.backend.booking.service.SupportTicketPort.TripIssueTicket;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -87,6 +88,12 @@ public class BookingController {
     public BookingResponse reportPickupIssue(@AuthenticationPrincipal UUID userId, @PathVariable UUID id,
                                              @Valid @RequestBody PickupIssueRequest request) {
         return bookingService.reportPickupIssue(userId, id, request.description());
+    }
+
+    @PostMapping("/{id}/trip-issue")
+    public TripIssueTicket reportTripIssue(
+            @AuthenticationPrincipal UUID userId, @PathVariable UUID id, @Valid @RequestBody TripIssueRequest request) {
+        return bookingService.reportTripIssue(userId, id, request);
     }
 
     @PostMapping("/{id}/pickup-ready")

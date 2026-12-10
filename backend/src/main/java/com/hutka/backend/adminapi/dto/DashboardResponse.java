@@ -38,7 +38,7 @@ public record DashboardResponse(
 
     /** Очереди, которые ждут администратора. */
     public record Queues(long licenseRequests, long carModeration, long openDisputes, long openTickets,
-                         long urgentOpenTickets, long overdueTrips, long failedRefunds) {}
+                         long urgentOpenTickets, long overdueTrips, long failedRefunds, long tripIssues) {}
 
     public record DayCount(String date, long value) {}
 

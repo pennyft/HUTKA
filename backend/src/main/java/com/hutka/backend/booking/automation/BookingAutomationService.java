@@ -80,6 +80,7 @@ public class BookingAutomationService {
 
         Car car = lockCar(booking.getCarId());
         booking.setStatus(BookingStatus.cancelled);
+        booking.recordHistory("auto_cancelled", Instant.now(), "system", null, null, null);
         booking.setPickupAddress(car.getAddress());
         pddDiscountPort.releaseDiscount(bookingId);
         carReservations.releaseIfNoOtherPending(car, booking);
@@ -142,6 +143,7 @@ public class BookingAutomationService {
         booking.setStatus(BookingStatus.cancelled);
         booking.setPickupAddress(car.getAddress());
         booking.setDeclineReason("Автоотклонение: партнёр не ответил на заявку вовремя");
+        booking.recordHistory("auto_cancelled", Instant.now(), "system", null, null, null);
         pddDiscountPort.releaseDiscount(booking.getId());
         carReservations.releaseIfNoOtherPending(car, booking);
         notifier.requestExpired(booking, car);

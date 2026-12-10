@@ -48,7 +48,14 @@ export interface AdminBookingDetail extends Omit<AdminBookingSummary, 'escalated
   payment: { status: PaymentStatus; amount: number | null; commissionAmount: number | null; partnerAmount: number | null; currency: string; simulated: boolean } | null
   dispute: { id: string; status: DisputeStatus; decision: DisputeDecision | null; damageAmount: number | null; createdAt: string; resolvedAt: string | null } | null
   /** События собираются из временных меток самой брони: отдельной истории статусов в БД нет. */
-  timeline: { event: string; at: string }[]
+  timeline: {
+    event: string
+    at: string
+    actor?: 'renter' | 'partner' | 'admin' | 'system' | null
+    actorId?: string | null
+    detail?: string | null
+    newEndAt?: string | null
+  }[]
 }
 
 export interface BookingFilters {

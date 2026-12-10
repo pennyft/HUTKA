@@ -13,6 +13,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 /**
  * Реализация порта booking → support (раздел 6.5, 14). Заменяет LoggingSupportTicketPort (его файл нужно удалить, иначе
@@ -24,6 +27,22 @@ import java.time.Instant;
 public class BookingSupportTicketPort implements SupportTicketPort {
 
     private final TicketRepository tickets;
+
+    @Override
+    @Transactional
+    public TripIssueTicket openTripIssue(UUID bookingId, UUID renterId, String subject, String description,
+                                        List<String> photos, Instant now) {
+        return tickets.findFirstByTripBookingIdAndStatusOrderByCreatedAtDescIdDesc(bookingId, TicketStatus.open)
+                .map(ticket -> new TripIssueTicket(ticket.getId(), false))
+                .orElseGet(() -> {
+                    Ticket ticket = tickets.save(Ticket.builder()
+                            .tripBookingId(bookingId).userId(renterId).audience(TicketAudience.renter)
+                            .subject(subject).description(description).category(TicketCategory.booking)
+                            .photos(new ArrayList<>(photos)).priority(TicketPriority.urgent)
+                            .status(TicketStatus.open).createdAt(now).updatedAt(now).awaitingAdminSince(now).build());
+                    return new TripIssueTicket(ticket.getId(), true);
+                });
+    }
 
     @Override
     @Transactional

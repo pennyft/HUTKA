@@ -24,7 +24,7 @@ export function PhotoPicker({ uploader, label, min, max, capture, error, hint }:
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
         <p className="text-xs font-medium text-fg">{label}</p>
         <p className="text-xs text-muted">
-          {urls.length} из {max} · минимум {min}
+          {urls.length} из {max}{min > 0 && ` · минимум ${min}`}
         </p>
       </div>
 

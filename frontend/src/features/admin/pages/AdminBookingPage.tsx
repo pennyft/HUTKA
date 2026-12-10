@@ -143,18 +143,31 @@ export default function AdminBookingPage() {
 
             <section aria-labelledby="timeline-title" className="rounded-3xl border border-line bg-surface p-5">
                 <h2 id="timeline-title" className="mb-2 font-bold text-fg">
-                    Хронология
+                    История действий
                 </h2>
                 {b.timeline.length === 0 ? (
                     <p className="text-sm text-muted">Событий нет.</p>
                 ) : (
                     <ol className="space-y-2">
-                        {[...b.timeline].sort((a, c) => a.at.localeCompare(c.at)).map((e, i) => (
-                            <li key={`${e.event}-${i}`} className="flex justify-between gap-3 text-sm">
-                                <span className="text-fg">{timelineLabel(e.event)}</span>
-                                <span className="shrink-0 text-xs text-muted">{formatDateTime(e.at)}</span>
-                            </li>
-                        ))}
+                        {b.timeline.map((e, i) => {
+                            const actor = e.actor && {
+                                renter: b.renter.name ? `Арендатор · ${b.renter.name}` : 'Арендатор',
+                                partner: b.partner?.name ? `Партнёр · ${b.partner.name}` : 'Партнёр',
+                                admin: 'Администратор',
+                                system: 'Система',
+                            }[e.actor]
+                            return (
+                                <li key={`${e.event}-${i}`} className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-b border-line py-2 text-sm last:border-0">
+                                    <div className="min-w-0">
+                                        <p className="font-medium text-fg">{timelineLabel(e.event)}</p>
+                                        {actor && <p className="text-xs text-muted" title={e.actorId ?? undefined}>{actor}</p>}
+                                        {e.newEndAt && <p className="text-muted">Возврат до {formatDateTime(e.newEndAt)}</p>}
+                                        {e.detail && <p className="break-words text-muted">{e.event === 'trip_finished' ? `Адрес стоянки · ${e.detail}` : e.detail}</p>}
+                                    </div>
+                                    <time dateTime={e.at} className="shrink-0 text-xs text-muted">{formatDateTime(e.at)}</time>
+                                </li>
+                            )
+                        })}
                     </ol>
                 )}
             </section>

@@ -7,7 +7,7 @@ import { DashboardAttentionQueue } from './DashboardAttentionQueue'
 
 const empty: DashboardQueues = {
   licenseRequests: 0, carModeration: 0, openDisputes: 0, openTickets: 0, urgentOpenTickets: 0,
-  overdueTrips: 0, failedRefunds: 0,
+  overdueTrips: 0, failedRefunds: 0, tripIssues: 0,
 }
 const item: DashboardAttentionItem = {
   id: 'queue-item', bookingId: 'booking-id', disputeId: null, at: '2026-12-09T10:00:00Z',
@@ -27,6 +27,13 @@ function renderQueue(queues: DashboardQueues, kind: DashboardAttentionKind, row:
 }
 
 describe('очередь дашборда', () => {
+  it('выводит причину проблемы в поездке и ведёт в обращение', () => {
+    const html = renderQueue({ ...empty, tripIssues: 1 }, 'trip_issue', { ...item, subject: 'Проблема в поездке · Поломка' })
+    expect(html).toContain('href="/admin/tickets/queue-item"')
+    expect(html).toContain('Проблема в поездке · Поломка')
+    expect(html).toContain('Открыть обращение')
+  })
+
   it('показывает первый непустой раздел и ведёт к спору по неудачному возврату', () => {
     const html = renderQueue({ ...empty, failedRefunds: 1 }, 'failed_refund', {
       ...item, disputeId: 'dispute-id', amount: 100, currency: 'BYN', simulated: true,

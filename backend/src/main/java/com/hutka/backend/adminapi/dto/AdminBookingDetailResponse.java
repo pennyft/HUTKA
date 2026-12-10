@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /**
  * Детальный просмотр брони (16.4): стороны, фото до/после, цена, платёж, спор и лента событий.
- * timeline собирается из временных меток самой брони, отдельной истории статусов в БД нет (см. docs/BACKLOG_DECISIONS.md).
+ * История объединяет записанные действия и события с известным временем из брони, платежей и спора.
  */
 public record AdminBookingDetailResponse(
         UUID id,
@@ -50,5 +50,5 @@ public record AdminBookingDetailResponse(
     public record DisputeInfo(UUID id, DisputeStatus status, DisputeDecision decision, BigDecimal damageAmount,
                               Instant createdAt, Instant resolvedAt) {}
 
-    public record TimelineEvent(String event, Instant at) {}
+    public record TimelineEvent(String event, Instant at, String actor, UUID actorId, String detail, Instant newEndAt) {}
 }

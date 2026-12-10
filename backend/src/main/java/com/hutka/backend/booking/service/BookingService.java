@@ -11,6 +11,7 @@ import com.hutka.backend.booking.dto.BookingResponse;
 import com.hutka.backend.booking.dto.CreateBookingRequest;
 import com.hutka.backend.booking.dto.FinishTripRequest;
 import com.hutka.backend.booking.dto.StartTripRequest;
+import com.hutka.backend.booking.dto.TripIssueRequest;
 import com.hutka.backend.booking.enums.BookingStatus;
 import com.hutka.backend.booking.event.BookingCancelledEvent;
 import com.hutka.backend.booking.event.BookingCreatedEvent;
@@ -98,8 +99,10 @@ public class BookingService {
                 .pickupAddress(car.getAddress())
                 .pricePerHour(car.getPricePerHour())
                 .priceEstimate(estimate)
+                .createdAt(now)
                 .confirmedAt(instant ? now : null)
                 .build();
+        if (instant) booking.recordHistory("confirmed", now, "system", null, null, null);
         booking = bookingRepository.save(booking);
         pddDiscountPort.reserveDiscount(renterId, booking.getId(), booking.getCreatedAt());
 
@@ -154,6 +157,7 @@ public class BookingService {
         requireAwaitingPartnerResponse(booking);
 
         booking.setConfirmedAt(Instant.now());
+        booking.recordHistory("confirmed", booking.getConfirmedAt(), "partner", partnerId, null, null);
         notifier.statusChanged(booking, car);
         return toDetail(booking, car);
     }
@@ -167,6 +171,7 @@ public class BookingService {
 
         booking.setStatus(BookingStatus.cancelled);
         booking.setDeclineReason(reason);
+        booking.recordHistory("declined", Instant.now(), "partner", partnerId, reason, null);
         booking.setPickupAddress(car.getAddress());
         pddDiscountPort.releaseDiscount(booking.getId());
         carReservations.releaseIfNoOtherPending(car, booking);
@@ -255,6 +260,7 @@ public class BookingService {
         booking.setReturnFuelOrChargePercent(request.fuelOrChargePercent());
         booking.setActualEndAt(now);
         booking.setReturnAddress(returnAddress);
+        booking.recordHistory("trip_finished", now, "renter", renterId, returnAddress, null);
         booking.setOverdueHours(price.overdueHours());
         booking.setPddDiscountApplied(discount);
         booking.setDiscountAmount(price.discountAmount());
@@ -310,6 +316,7 @@ public class BookingService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Слишком длительная аренда");
         }
         booking.setPlannedEndAt(newEnd);
+        booking.recordHistory("trip_extended", Instant.now(), "renter", renterId, null, newEnd);
         booking.setPriceEstimate(estimate);
         notifier.tripExtended(booking, car);
         eventPublisher.publishEvent(new BookingExtendedEvent(bookingId, newEnd));
@@ -334,6 +341,24 @@ public class BookingService {
                     "Бронь %s, автомобиль %s, арендатор %s. %s".formatted(bookingId, car.getId(), renterId, description.strip()));
         }
         return toDetail(booking, car);
+    }
+
+    @Transactional
+    public SupportTicketPort.TripIssueTicket reportTripIssue(UUID renterId, UUID bookingId,
+                                                            TripIssueRequest request) {
+        Booking booking = lockBooking(bookingId);
+        requireRenter(booking, renterId);
+        if (booking.getStatus() != BookingStatus.active) {
+            throw conflict("Сообщить о проблеме можно во время активной поездки");
+        }
+        List<String> photos = request.photos() == null ? List.of() : request.photos();
+        photoUrlPolicy.validate(photos);
+        Instant now = Instant.now();
+        String reason = request.reason().label();
+        var ticket = supportTickets.openTripIssue(bookingId, renterId, "Проблема в поездке · " + reason,
+                request.description().strip(), photos, now);
+        if (ticket.created()) booking.recordHistory("trip_issue", now, "renter", renterId, reason, null);
+        return ticket;
     }
 
     @Transactional
@@ -375,6 +400,7 @@ public class BookingService {
 
         booking.setStatus(BookingStatus.cancelled);
         booking.setPickupAddress(car.getAddress());
+        booking.recordHistory("cancelled", Instant.now(), "renter", renterId, null, null);
         pddDiscountPort.releaseDiscount(booking.getId());
         carReservations.releaseIfNoOtherPending(car, booking);
         notifier.statusChanged(booking, car);
@@ -481,7 +507,7 @@ public class BookingService {
     }
 
     @Transactional
-    public BookingResponse forceCloseByAdmin(UUID bookingId) {
+    public BookingResponse forceCloseByAdmin(UUID bookingId, UUID adminId) {
         Booking booking = lockBooking(bookingId);
         Car car = lockCar(booking.getCarId());
 
@@ -501,6 +527,7 @@ public class BookingService {
                 booking.getActualStartAt(), end, booking.getPlannedEndAt(), booking.getPricePerHour(), discount);
 
         booking.setActualEndAt(end);
+        booking.recordHistory("trip_force_closed", Instant.now(), "admin", adminId, null, null);
         booking.setOverdueHours(price.overdueHours());
         booking.setPddDiscountApplied(discount);
         booking.setDiscountAmount(price.discountAmount());

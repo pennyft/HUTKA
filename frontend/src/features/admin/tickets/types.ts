@@ -46,6 +46,8 @@ export interface AdminTicketDetail {
   closedByAdminName: string | null
   reopenedAt: string | null
   messages: AdminTicketMessage[]
+  tripBookingId?: string | null
+  photos?: string[]
 }
 
 /** adminapi/dto/AdminTicketStatsResponse.java. Время первого ответа считается по тикетам пользователей за последние windowDays дней. */
