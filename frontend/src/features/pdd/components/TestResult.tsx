@@ -10,7 +10,7 @@ const outlineLink = 'inline-block rounded-xl border border-line bg-surface px-4 
 
 /** Итог после POST /pddtest/attempts. */
 export function TestResult({ result }: { result: PddResult }) {
-  const { passed, errorsCount, discount, cycle } = result
+  const { passed, errorsCount, discount, cycle, incorrectAnswers = [] } = result
   return (
     <div className="rounded-3xl border border-line bg-surface p-8">
       {passed ? <CircleCheck className="mb-3 size-8 text-fg" aria-hidden /> : <CircleAlert className="mb-3 size-8 text-danger" aria-hidden />}
@@ -42,6 +42,28 @@ export function TestResult({ result }: { result: PddResult }) {
           К результатам
         </Link>
       </div>
+      {incorrectAnswers.length > 0 && (
+        <section className="mt-8 border-t border-line pt-6">
+          <h2 className="text-lg font-semibold text-fg">Разбор ошибок</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {incorrectAnswers.map(({ questionId, questionText, selectedAnswer, correctAnswer }) => (
+              <li key={questionId} className="py-4 text-sm">
+                <p className="font-semibold text-fg">{questionText}</p>
+                <dl className="mt-3 grid gap-2">
+                  <div>
+                    <dt className="text-muted">Ваш ответ</dt>
+                    <dd className="text-fg">{selectedAnswer ?? 'Без ответа'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">Правильный ответ</dt>
+                    <dd className="font-medium text-fg">{correctAnswer}</dd>
+                  </div>
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }

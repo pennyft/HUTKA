@@ -46,6 +46,9 @@ export const bookingsApi = {
     /** POST /bookings/{id}/cancel: только пока поездка не начата (иначе 409 с текстом). */
     cancel: (id: string) => http.request<Booking>(`/bookings/${id}/cancel`, { method: 'POST' }),
 
+    extend: (id: string, expectedEnd: string) =>
+        http.request<Booking>(`/bookings/${id}/extend`, { method: 'POST', query: { expectedEnd } }),
+
     /** GET /bookings/{id}/agreement: PDF. Запрос с Bearer-токеном, поэтому скачиваем через Blob, а не обычной ссылкой. */
     agreement: (id: string) => http.blob(`/bookings/${id}/agreement`),
 

@@ -3,6 +3,7 @@ package com.hutka.backend.booking.automation;
 import com.hutka.backend.booking.BookingRules;
 import com.hutka.backend.booking.event.BookingCancelledEvent;
 import com.hutka.backend.booking.event.BookingCreatedEvent;
+import com.hutka.backend.booking.event.BookingExtendedEvent;
 import com.hutka.backend.booking.event.BookingFinishedEvent;
 import com.hutka.backend.booking.event.BookingStartedEvent;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,12 @@ public class BookingTimerListener {
 
     @EventListener
     public void onStarted(BookingStartedEvent event) {
+        jobScheduler.scheduleOverdueEscalation(event.bookingId(),
+                event.plannedEndAt().plus(BookingRules.OVERDUE_ESCALATION_AFTER));
+    }
+
+    @EventListener
+    public void onExtended(BookingExtendedEvent event) {
         jobScheduler.scheduleOverdueEscalation(event.bookingId(),
                 event.plannedEndAt().plus(BookingRules.OVERDUE_ESCALATION_AFTER));
     }

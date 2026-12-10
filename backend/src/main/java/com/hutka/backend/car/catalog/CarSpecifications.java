@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Раздел 4.1: условия выборки каталога. Базовое условие — машина одобрена и не скрыта (как и раньше в CarService.findCatalog). */
+/** Условия выборки каталога: видимы одобренные машины с фотографиями и действующим владельцем. */
 public final class CarSpecifications {
 
     private CarSpecifications() {}
@@ -25,7 +25,7 @@ public final class CarSpecifications {
             partner.select(user.get("id")).where(
                     cb.equal(user.get("id"), root.get("partnerId")), cb.isFalse(user.get("blocked")));
             return cb.and(cb.equal(root.get("moderationStatus"), ModerationStatus.approved),
-                    cb.isFalse(root.get("hidden")), cb.exists(partner));
+                    cb.isFalse(root.get("hidden")), cb.isNotEmpty(root.<List<String>>get("photos")), cb.exists(partner));
         };
     }
 

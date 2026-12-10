@@ -9,9 +9,12 @@ import com.hutka.backend.booking.BookingRules;
 import com.hutka.backend.booking.BookingSpecifications;
 import com.hutka.backend.booking.dto.BookingResponse;
 import com.hutka.backend.booking.dto.CreateBookingRequest;
+import com.hutka.backend.booking.dto.FinishTripRequest;
+import com.hutka.backend.booking.dto.StartTripRequest;
 import com.hutka.backend.booking.enums.BookingStatus;
 import com.hutka.backend.booking.event.BookingCancelledEvent;
 import com.hutka.backend.booking.event.BookingCreatedEvent;
+import com.hutka.backend.booking.event.BookingExtendedEvent;
 import com.hutka.backend.booking.event.BookingFinishedEvent;
 import com.hutka.backend.booking.event.BookingStartedEvent;
 import com.hutka.backend.car.Car;
@@ -175,8 +178,8 @@ public class BookingService {
     // ---------------------------------------------------------------- начало и завершение (6.2, 6.3)
 
     @Transactional
-    public BookingResponse start(UUID renterId, UUID bookingId, List<String> photosBefore) {
-        photoUrlPolicy.validate(photosBefore);
+    public BookingResponse start(UUID renterId, UUID bookingId, StartTripRequest request) {
+        photoUrlPolicy.validate(request.photosBefore());
         Booking booking = lockBooking(bookingId);
         requireRenter(booking, renterId);
         Car car = lockCar(booking.getCarId());
@@ -203,7 +206,11 @@ public class BookingService {
         }
 
         booking.setPickupAddress(car.getAddress());
-        booking.setPhotosBefore(new ArrayList<>(photosBefore));
+        booking.setPhotosBefore(new ArrayList<>(request.photosBefore()));
+        booking.setPickupOdometerKm(request.odometerKm());
+        booking.setPickupFuelOrChargePercent(request.fuelOrChargePercent());
+        String damage = request.existingDamage();
+        booking.setPickupExistingDamage(damage == null || damage.isBlank() ? null : damage.strip());
         booking.setActualStartAt(now);
         booking.setStatus(BookingStatus.active);
         car.setStatus(CarStatus.in_trip); // 22.2: reserved → in_trip, когда загружено фото «до»
@@ -213,25 +220,25 @@ public class BookingService {
         return toDetail(booking, car);
     }
 
-    public BookingResponse finish(UUID renterId, UUID bookingId, List<String> photosAfter, String returnAddress) {
+    public BookingResponse finish(UUID renterId, UUID bookingId, FinishTripRequest request) {
         Instant finishedAt = Instant.now();
-        photoUrlPolicy.validate(photosAfter);
+        photoUrlPolicy.validate(request.photosAfter());
         Booking current = bookingRepository.findById(bookingId).orElseThrow(BookingService::bookingNotFound);
         requireRenter(current, renterId);
         requireActive(current);
         Car currentCar = carRepository.findById(current.getCarId()).orElseThrow(BookingService::bookingNotFound);
-        String address = returnAddress.strip();
+        String address = request.returnAddress().strip();
         boolean knownLocation = currentCar.getAddress().equalsIgnoreCase(address)
                 && currentCar.getLatitude() != null && currentCar.getLongitude() != null;
         Coordinates coordinates = knownLocation
                 ? new Coordinates(currentCar.getLatitude(), currentCar.getLongitude())
                 : geocoding.geocode(address);
         String canonicalAddress = knownLocation ? currentCar.getAddress() : address;
-        return transactionTemplate.execute(status -> finishLocked(renterId, bookingId, photosAfter, canonicalAddress,
+        return transactionTemplate.execute(status -> finishLocked(renterId, bookingId, request, canonicalAddress,
                 coordinates, finishedAt));
     }
 
-    private BookingResponse finishLocked(UUID renterId, UUID bookingId, List<String> photosAfter,
+    private BookingResponse finishLocked(UUID renterId, UUID bookingId, FinishTripRequest request,
                                          String returnAddress, Coordinates coordinates, Instant requestedEnd) {
         Booking booking = lockBooking(bookingId);
         requireRenter(booking, renterId);
@@ -243,7 +250,9 @@ public class BookingService {
         PricingService.PriceBreakdown price = pricingService.calculateFinal(
                 booking.getActualStartAt(), now, booking.getPlannedEndAt(), booking.getPricePerHour(), discount);
 
-        booking.setPhotosAfter(new ArrayList<>(photosAfter));
+        booking.setPhotosAfter(new ArrayList<>(request.photosAfter()));
+        booking.setReturnOdometerKm(request.odometerKm());
+        booking.setReturnFuelOrChargePercent(request.fuelOrChargePercent());
         booking.setActualEndAt(now);
         booking.setReturnAddress(returnAddress);
         booking.setOverdueHours(price.overdueHours());
@@ -275,6 +284,35 @@ public class BookingService {
 
         notifier.statusChanged(booking, car);
         eventPublisher.publishEvent(new BookingFinishedEvent(booking.getId()));
+        return toDetail(booking, car);
+    }
+
+    @Transactional
+    public BookingResponse extend(UUID renterId, UUID bookingId, Instant expectedEnd) {
+        Booking booking = lockBooking(bookingId);
+        requireRenter(booking, renterId);
+        requireActive(booking);
+        Car car = lockCar(booking.getCarId());
+        Instant currentEnd = booking.getPlannedEndAt();
+        if (expectedEnd.equals(currentEnd.minus(BookingRules.EXTENSION_STEP))) {
+            return toDetail(booking, car);
+        }
+        if (!Instant.now().isBefore(currentEnd) || booking.getEscalatedAt() != null) {
+            throw conflict("Поездку можно продлить до планового времени возврата");
+        }
+        if (!expectedEnd.equals(currentEnd)) {
+            throw conflict("Время возврата изменилось. Обновите бронь и повторите попытку");
+        }
+        Instant newEnd = currentEnd.plus(BookingRules.EXTENSION_STEP);
+        availabilityService.assertCanExtend(car, currentEnd, newEnd);
+        BigDecimal estimate = pricingService.estimate(booking.getPlannedStartAt(), newEnd, booking.getPricePerHour());
+        if (estimate.compareTo(BookingRules.MAX_AMOUNT) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Слишком длительная аренда");
+        }
+        booking.setPlannedEndAt(newEnd);
+        booking.setPriceEstimate(estimate);
+        notifier.tripExtended(booking, car);
+        eventPublisher.publishEvent(new BookingExtendedEvent(bookingId, newEnd));
         return toDetail(booking, car);
     }
 
@@ -525,7 +563,14 @@ public class BookingService {
                 b.getPricePerHour(), b.getPriceEstimate(), b.getFinalPrice(),
                 b.isPddDiscountApplied(), b.getDiscountAmount(), b.getOverdueHours(),
                 b.getConfirmedAt(), b.getDeclineReason(), b.getCreatedAt(), renterName, carName,
-                pickup, b.getReturnAddress(), startAvailableAt, unavailable, b.getPickupIssueReportedAt(), b.getPickupReadyAt());
+                pickup, b.getReturnAddress(), startAvailableAt, unavailable, b.getPickupIssueReportedAt(), b.getPickupReadyAt(),
+                inspection(b.getPickupOdometerKm(), b.getPickupFuelOrChargePercent(), b.getPickupExistingDamage()),
+                inspection(b.getReturnOdometerKm(), b.getReturnFuelOrChargePercent(), null));
+    }
+
+    private static BookingResponse.Inspection inspection(Integer odometerKm, Integer fuelOrChargePercent, String existingDamage) {
+        if (odometerKm == null || fuelOrChargePercent == null) return null;
+        return new BookingResponse.Inspection(odometerKm, fuelOrChargePercent, existingDamage);
     }
 
     private static ResponseStatusException conflict(String message) {

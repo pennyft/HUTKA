@@ -99,6 +99,18 @@ export interface DashboardQueues {
   openDisputes: number
   openTickets: number
   urgentOpenTickets: number
+  overdueTrips: number
+  failedRefunds: number
+}
+export type DashboardAttentionKind = 'overdue_trip' | 'failed_refund' | 'open_dispute'
+export interface DashboardAttentionItem {
+  id: string
+  bookingId: string
+  disputeId: string | null
+  at: string
+  amount: number | null
+  currency: string | null
+  simulated: boolean
 }
 export interface Dashboard {
   generatedAt: string

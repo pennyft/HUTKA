@@ -48,7 +48,7 @@ public class AvailabilityService {
         }
 
         // Непромодерированная/отклонённая машина для арендатора не существует (как в CarService.findPublicById)
-        if (car.getModerationStatus() != ModerationStatus.approved) {
+        if (car.getModerationStatus() != ModerationStatus.approved || car.getPhotos().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Машина не найдена");
         }
         // Раздел 22.2: скрытая машина недоступна для новых броней; under_review — изъята из оборота
@@ -70,6 +70,15 @@ public class AvailabilityService {
         return car.getStatus() == CarStatus.reserved
                 && withinSchedule(car, from, plannedStart)
                 && !bookingRepository.existsOverlapping(car.getId(), BLOCKING_STATUSES, from, plannedStart);
+    }
+
+    public void assertCanExtend(Car car, Instant from, Instant end) {
+        if (car.getStatus() != CarStatus.in_trip || car.isHidden() || !withinSchedule(car, from, end)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Машина недоступна для продления на это время");
+        }
+        if (bookingRepository.existsOverlapping(car.getId(), BLOCKING_STATUSES, from, end)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Продление пересекается со следующей бронью");
+        }
     }
 
     private boolean withinSchedule(Car car, Instant start, Instant end) {

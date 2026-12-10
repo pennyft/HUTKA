@@ -2,6 +2,12 @@ import type { BookingStatus } from '@/shared/config/statusColors'
 
 export type { BookingStatus }
 
+export interface TripInspection {
+  odometerKm: number
+  fuelOrChargePercent: number
+  existingDamage?: string | null
+}
+
 /** BookingResponse бэка (booking/dto/BookingResponse.java). Время в UTC (ISO-8601). */
 export interface Booking {
   id: string
@@ -30,6 +36,8 @@ export interface Booking {
   carUnavailableForStart?: boolean
   pickupIssueReportedAt?: string | null
   pickupReadyAt?: string | null
+  pickupInspection?: TripInspection | null
+  returnInspection?: TripInspection | null
 }
 
 export type WeatherHazard = 'rain' | 'ice' | 'fog' | 'strong_wind' | 'snow' | 'thunderstorm'

@@ -7,6 +7,7 @@ import { SimulatedMoneyNotice } from '@/shared/ui/SimulatedMoney'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { useDashboard } from '../hooks'
+import { DashboardAttentionQueue } from '../components/DashboardAttentionQueue'
 import { dayBars, describeActivity, PERIODS, queueTiles, statusRows } from '../logic'
 
 function Tile({ label, value, to, note }: { label: string; value: string | number; to?: string; note?: string }) {
@@ -81,6 +82,7 @@ export default function AdminDashboardPage() {
                             <Tile key={t.key} label={t.label} value={t.count} to={t.to} note={t.note} />
                         ))}
                     </section>
+                    <DashboardAttentionQueue queues={data.queues} />
 
                     <section aria-label="Пользователи и машины" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <Tile label="Пользователей" value={data.users.total} to="/admin/users" />
@@ -141,9 +143,9 @@ export default function AdminDashboardPage() {
                     </section>
 
                     <section aria-label="Графики" className="grid gap-3 lg:grid-cols-3">
-                        <BarChart title="Регистрации по дням" bars={dayBars(data.registrationsByDay)} format={(v) => String(v)} />
+                        <BarChart title="Регистрации по дням, чел." bars={dayBars(data.registrationsByDay)} format={(v) => String(v)} />
                         <BarChart title="Брони по дням" bars={dayBars(data.bookingsByDay)} format={(v) => String(v)} />
-                        <BarChart title="Комиссия по дням" bars={dayBars(data.commissionByDay)} format={(v) => formatMoney(v, data.currency)} />
+                        <BarChart title={`Комиссия по дням, ${data.currency}`} bars={dayBars(data.commissionByDay)} format={(v) => formatMoney(v, data.currency)} />
                     </section>
 
                     <section aria-labelledby="activity-title">

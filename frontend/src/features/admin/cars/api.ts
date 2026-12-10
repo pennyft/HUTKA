@@ -1,10 +1,17 @@
 import { adminHttp } from '@/api/adminHttp'
+import type { PresignResponse } from '@/shared/photos/presign'
 import { ADMIN_PAGE_SIZE } from '../api'
 import type { AdminPage } from '../types'
 import { tabQuery } from './logic'
 import type { AdminCar, CarTab } from './types'
 
 export const carsApi = {
+  presignPhoto: (_folder: string, size: number) =>
+    adminHttp.request<PresignResponse>('/admin/cars/photos/presign', { method: 'POST', body: { size } }),
+
+  updatePhotos: (id: string, photos: string[]) =>
+    adminHttp.request<AdminCar>(`/admin/cars/${id}/photos`, { method: 'PATCH', body: { photos } }),
+
   /** GET /admin/cars: заявки pending старые первыми, остальные новые первыми. */
   list: (tab: CarTab, page: number, signal?: AbortSignal) =>
     adminHttp.request<AdminPage<AdminCar>>('/admin/cars', { query: { ...tabQuery(tab), page, size: ADMIN_PAGE_SIZE }, signal }),

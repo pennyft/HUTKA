@@ -38,6 +38,13 @@ public class NotificationBookingNotifier implements BookingNotifier {
     }
 
     @Override
+    public void tripExtended(Booking booking, Car car) {
+        Map<String, Object> payload = base(booking, car);
+        payload.put("extended", true);
+        notifications.send(car.getPartnerId(), NotificationType.booking_status_changed, payload);
+    }
+
+    @Override
     public void partnerDeclined(Booking booking, Car car) {
         sendStatus(booking, car, true);
     }

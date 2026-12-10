@@ -1,5 +1,6 @@
 package com.hutka.backend.pddtest.dto;
 
+import java.util.List;
 import java.util.UUID;
 
 
@@ -9,5 +10,6 @@ public record PddAttemptResultResponse(
         int errorsCount,
         boolean passed,
         PddCycleInfo cycle,
-        PddDiscountInfo discount
+        PddDiscountInfo discount,
+        List<PddIncorrectAnswer> incorrectAnswers
 ) {}

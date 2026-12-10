@@ -9,8 +9,9 @@ import { Skeleton } from '@/shared/ui/Skeleton'
 import { toast } from '@/shared/ui/toast'
 import { bookingsApi } from '../api'
 import { BookingStatusBadge } from '../components/BookingStatusBadge'
+import { ExtendTrip } from '../components/ExtendTrip'
 import { PhaseInfo } from '../components/PhaseInfo'
-import { PhotoGrid } from '../components/PhotoGrid'
+import { InspectionRecords } from '../components/InspectionRecords'
 import { TripActions } from '../trip/TripActions'
 import { RatingForm } from '../components/RatingForm'
 import { formatMoney } from '../format'
@@ -159,6 +160,7 @@ function Detail({ booking }: { booking: Booking }) {
 
             <section className={cardClass} aria-live="polite">
                 <PhaseInfo booking={booking} now={now} />
+                <ExtendTrip booking={booking} now={now} />
 
                 {actionError && (
                     <p role="alert" className="mt-3 rounded-xl border border-danger/40 bg-surface-2 p-3 text-sm text-fg">
@@ -229,13 +231,7 @@ function Detail({ booking }: { booking: Booking }) {
                 )}
             </section>
 
-            {(booking.photosBefore.length > 0 || booking.photosAfter.length > 0) && (
-                <section className={`${cardClass} space-y-4`}>
-                    <h2 className="text-base font-semibold text-fg">Фото осмотра</h2>
-                    <PhotoGrid title="До поездки" urls={booking.photosBefore} />
-                    <PhotoGrid title="После поездки" urls={booking.photosAfter} />
-                </section>
-            )}
+            <InspectionRecords booking={booking} />
 
             {finished && (
                 <section className={cardClass}>

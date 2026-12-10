@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createLimiter, type PhotoFolder } from './logic'
+import type { requestPresign } from './presign'
 import { uploadPhoto } from './upload'
 
 export interface PhotoItem {
@@ -22,7 +23,7 @@ let counter = 0
  * urls это ссылки только успешно загруженных фото в порядке добавления. Файлы держим в памяти для повторной попытки.
  * initialUrls: фото, которые уже лежат в хранилище (правка машины): они сразу в списке и их можно удалить или дополнить.
  */
-export function usePhotoUploader(folder: PhotoFolder, max: number, initialUrls: string[] = []) {
+export function usePhotoUploader(folder: PhotoFolder, max: number, initialUrls: string[] = [], presignPhoto?: typeof requestPresign) {
   // уже загруженные фото (например, при правке машины): сразу считаются готовыми, превью берётся по их ссылке
   const [items, setItems] = useState<PhotoItem[]>(() => initialUrls.map((url) => ({ id: `p${counter++}`, preview: url, status: 'done' as const, url })))
   const [notice, setNotice] = useState<string | null>(null)
@@ -41,12 +42,12 @@ export function usePhotoUploader(folder: PhotoFolder, max: number, initialUrls: 
       const file = files.current.get(id)
       if (!file) return
       patch(id, { status: 'uploading', error: undefined })
-      limit(() => uploadPhoto(file, folder)).then(
+      limit(() => uploadPhoto(file, folder, undefined, presignPhoto)).then(
         (url) => patch(id, { status: 'done', url }),
         (e: unknown) => patch(id, { status: 'error', error: e instanceof Error ? e.message : 'Не удалось загрузить фото.' }),
       )
     },
-    [folder, patch],
+    [folder, patch, presignPhoto],
   )
 
   const addFiles = useCallback(

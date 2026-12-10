@@ -20,6 +20,8 @@ public final class BookingRules {
 
     public static final Duration EARLY_START_WINDOW = Duration.ofMinutes(30);
 
+    public static final Duration EXTENSION_STEP = Duration.ofMinutes(30);
+
     public static Instant startDeadline(Instant plannedStart, Instant plannedEnd) {
         Instant noShow = plannedStart.plus(NO_SHOW_TIMEOUT);
         return plannedEnd.isBefore(noShow) ? plannedEnd : noShow;

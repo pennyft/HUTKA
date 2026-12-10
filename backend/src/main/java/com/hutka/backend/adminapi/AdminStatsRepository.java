@@ -2,12 +2,18 @@ package com.hutka.backend.adminapi;
 
 import com.hutka.backend.auth.User;
 import com.hutka.backend.auth.enums.VerificationStatus;
+import com.hutka.backend.booking.Booking;
 import com.hutka.backend.booking.enums.BookingStatus;
 import com.hutka.backend.car.enums.ModerationStatus;
+import com.hutka.backend.payments.enums.PaymentKind;
+import com.hutka.backend.payments.enums.PaymentStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -19,6 +25,16 @@ public interface AdminStatsRepository extends Repository<User, UUID> {
         BookingStatus getStatus();
 
         long getCnt();
+    }
+
+    interface FailedRefund {
+        UUID getId();
+        UUID getBookingId();
+        UUID getDisputeId();
+        Instant getUpdatedAt();
+        BigDecimal getAmount();
+        String getCurrency();
+        String getProvider();
     }
 
     @Query("select count(u) from User u")
@@ -50,6 +66,25 @@ public interface AdminStatsRepository extends Repository<User, UUID> {
 
     @Query("select count(b) from Booking b where b.createdAt >= :since")
     long countBookingsSince(@Param("since") Instant since);
+
+    @Query("select count(b) from Booking b where b.status = :status and b.plannedEndAt < :now")
+    long countOverdueTrips(@Param("status") BookingStatus status, @Param("now") Instant now);
+
+    @Query("select b from Booking b where b.status = :status and b.plannedEndAt < :now order by b.plannedEndAt, b.id")
+    Page<Booking> overdueTrips(@Param("status") BookingStatus status, @Param("now") Instant now, Pageable pageable);
+
+    @Query("select count(p) from Payment p where p.kind = :kind and p.status = :status")
+    long countPayments(@Param("kind") PaymentKind kind, @Param("status") PaymentStatus status);
+
+    @Query(value = """
+            select p.id as id, p.bookingId as bookingId, d.id as disputeId, p.updatedAt as updatedAt,
+                   p.amount as amount, p.currency as currency, p.provider as provider
+            from Payment p left join Dispute d on d.bookingId = p.bookingId
+            where p.kind = :kind and p.status = :status
+            order by p.updatedAt, p.id
+            """, countQuery = "select count(p) from Payment p where p.kind = :kind and p.status = :status")
+    Page<FailedRefund> failedRefunds(@Param("kind") PaymentKind kind, @Param("status") PaymentStatus status,
+                                     Pageable pageable);
 
     @Query(value = "select to_char(date_trunc('day', created_at at time zone cast(:tz as text)), 'YYYY-MM-DD') as day, count(*) as cnt "
             + "from users where created_at >= :since group by 1 order by 1", nativeQuery = true)

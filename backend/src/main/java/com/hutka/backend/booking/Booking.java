@@ -54,6 +54,21 @@ public class Booking {
     @Column(name = "return_address", length = 255)
     private String returnAddress;
 
+    @Column(name = "pickup_odometer_km")
+    private Integer pickupOdometerKm;
+
+    @Column(name = "pickup_fuel_or_charge_percent")
+    private Integer pickupFuelOrChargePercent;
+
+    @Column(name = "pickup_existing_damage", length = 1000)
+    private String pickupExistingDamage;
+
+    @Column(name = "return_odometer_km")
+    private Integer returnOdometerKm;
+
+    @Column(name = "return_fuel_or_charge_percent")
+    private Integer returnFuelOrChargePercent;
+
     @Column(name = "pickup_issue_reported_at")
     private Instant pickupIssueReportedAt;
 

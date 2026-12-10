@@ -56,6 +56,13 @@ export interface PddAnswer {
   answerIndex: number
 }
 
+export interface PddIncorrectAnswer {
+  questionId: string
+  questionText: string
+  selectedAnswer: string | null
+  correctAnswer: string
+}
+
 /** POST /pddtest/attempts */
 export interface PddResult {
   attemptId: string
@@ -64,4 +71,5 @@ export interface PddResult {
   passed: boolean
   cycle: PddCycle
   discount: PddDiscount | null
+  incorrectAnswers: PddIncorrectAnswer[]
 }

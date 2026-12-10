@@ -3,6 +3,8 @@ package com.hutka.backend.adminapi.service;
 import com.hutka.backend.adminapi.AdminCarRepository;
 import com.hutka.backend.adminapi.AdminStatsRepository;
 import com.hutka.backend.adminapi.AdminUserRepository;
+import com.hutka.backend.adminapi.dto.AdminPage;
+import com.hutka.backend.adminapi.dto.DashboardAttentionItem;
 import com.hutka.backend.adminapi.dto.DashboardResponse;
 import com.hutka.backend.adminapi.dto.DashboardResponse.Activity;
 import com.hutka.backend.adminapi.dto.DashboardResponse.DayAmount;
@@ -10,11 +12,13 @@ import com.hutka.backend.adminapi.dto.DashboardResponse.DayCount;
 import com.hutka.backend.auth.UserRepository;
 import com.hutka.backend.auth.enums.VerificationStatus;
 import com.hutka.backend.booking.BookingRepository;
+import com.hutka.backend.booking.enums.BookingStatus;
 import com.hutka.backend.car.CarRepository;
 import com.hutka.backend.car.enums.ModerationStatus;
 import com.hutka.backend.disputes.DisputeRepository;
 import com.hutka.backend.disputes.enums.DisputeStatus;
 import com.hutka.backend.payments.PaymentRepository;
+import com.hutka.backend.payments.enums.PaymentKind;
 import com.hutka.backend.payments.enums.PaymentStatus;
 import com.hutka.backend.payments.gateway.PaymentGateway;
 import com.hutka.backend.support.TicketRepository;
@@ -52,6 +56,7 @@ public class AdminDashboardService {
     static final int DEFAULT_DAYS = 30;
     static final int MAX_DAYS = 365;
     private static final int ACTIVITY_LIMIT = 10;
+    private static final int ATTENTION_PAGE_SIZE = 8;
 
     private final AdminStatsRepository stats;
     private final AdminUserRepository adminUsers;
@@ -74,7 +79,8 @@ public class AdminDashboardService {
     public DashboardResponse dashboard(Integer days) {
         int period = days == null ? DEFAULT_DAYS : Math.min(Math.max(days, 1), MAX_DAYS);
         ZoneId zone = ZoneId.of(timezone);
-        LocalDate today = LocalDate.now(zone);
+        Instant now = Instant.now();
+        LocalDate today = LocalDate.ofInstant(now, zone);
         LocalDate firstDay = today.minusDays(period - 1L);
         Instant since = firstDay.atStartOfDay(zone).toInstant();
         Instant end = today.plusDays(1).atStartOfDay(zone).toInstant();
@@ -92,7 +98,7 @@ public class AdminDashboardService {
         PaymentRepository.Totals totals = payments.totals(PaymentStatus.succeeded, since, end);
 
         return new DashboardResponse(
-                Instant.now(), period, currency,
+                now, period, currency,
                 new DashboardResponse.Users(stats.countUsers(), stats.countUsersByVerification(VerificationStatus.verified),
                         stats.countPartners(), stats.countBlockedUsers(), stats.countUsersSince(since),
                         stats.countActiveRenters(since)),
@@ -106,11 +112,42 @@ public class AdminDashboardService {
                         adminCars.countByModerationStatus(ModerationStatus.pending),
                         disputes.countByStatus(DisputeStatus.open),
                         tickets.countByStatus(TicketStatus.open),
-                        tickets.countByStatusAndPriority(TicketStatus.open, TicketPriority.urgent)),
+                        tickets.countByStatusAndPriority(TicketStatus.open, TicketPriority.urgent),
+                        stats.countOverdueTrips(BookingStatus.active, now),
+                        stats.countPayments(PaymentKind.refund, PaymentStatus.failed)),
                 counts(stats.registrationsPerDay(zone.getId(), since), firstDay, period),
                 counts(stats.bookingsPerDay(zone.getId(), since), firstDay, period),
                 amounts(stats.commissionPerDay(zone.getId(), since), firstDay, period),
                 recentActivity());
+    }
+
+    @Transactional(readOnly = true)
+    public AdminPage<DashboardAttentionItem> attention(DashboardAttentionItem.Kind kind, int page) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), ATTENTION_PAGE_SIZE);
+        return switch (kind) {
+            case overdue_trip -> {
+                var trips = stats.overdueTrips(BookingStatus.active, Instant.now(), pageable);
+                yield new AdminPage<>(trips.getTotalElements(), trips.stream().map(b ->
+                        new DashboardAttentionItem(b.getId(), b.getId(), null, b.getPlannedEndAt(), null, null, false))
+                        .toList());
+            }
+            case failed_refund -> {
+                var refunds = stats.failedRefunds(PaymentKind.refund, PaymentStatus.failed, pageable);
+                yield new AdminPage<>(refunds.getTotalElements(), refunds.stream().map(p ->
+                        new DashboardAttentionItem(p.getId(), p.getBookingId(), p.getDisputeId(), p.getUpdatedAt(),
+                                p.getAmount().abs(), p.getCurrency(), "fake".equals(p.getProvider())))
+                        .toList());
+            }
+            case open_dispute -> {
+                Pageable oldest = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                        Sort.by("createdAt", "id"));
+                yield new AdminPage<>(disputes.countByStatus(DisputeStatus.open),
+                        disputes.findByStatus(DisputeStatus.open, oldest).stream().map(d ->
+                                new DashboardAttentionItem(d.getId(), d.getBookingId(), d.getId(),
+                                        d.getCreatedAt(), null, null, false))
+                                .toList());
+            }
+        };
     }
 
     private List<Activity> recentActivity() {

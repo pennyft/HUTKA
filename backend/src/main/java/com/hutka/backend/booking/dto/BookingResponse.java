@@ -39,5 +39,9 @@ public record BookingResponse(
         Instant startAvailableAt,
         boolean carUnavailableForStart,
         Instant pickupIssueReportedAt,
-        Instant pickupReadyAt
-) {}
+        Instant pickupReadyAt,
+        Inspection pickupInspection,
+        Inspection returnInspection
+) {
+    public record Inspection(int odometerKm, int fuelOrChargePercent, String existingDamage) {}
+}

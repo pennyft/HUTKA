@@ -59,6 +59,9 @@ export function notificationView(n: Pick<AppNotification, 'type' | 'payload'>, c
         to: partnerBooking,
       }
     case 'booking_status_changed': {
+      if (bool(p, 'extended')) {
+        return { title: 'Поездка продлена', body: carAndPeriod(p), to: partnerBooking }
+      }
       const status = str(p, 'status')
       const reason = str(p, 'declineReason')
       let title = 'Статус брони изменён'

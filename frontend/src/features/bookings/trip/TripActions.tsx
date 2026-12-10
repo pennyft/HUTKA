@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { errorMessage } from '@/api/errors'
+import { errorMessage, requestFieldErrors } from '@/api/errors'
+import { TextAreaField } from '@/features/support/components/FormFields'
 import { PhotoPicker } from '@/shared/photos/PhotoPicker'
 import { usePhotoUploader } from '@/shared/photos/usePhotoUploader'
 import { Button } from '@/shared/ui/Button'
@@ -8,9 +9,9 @@ import { TextField } from '@/shared/ui/fields'
 import { toast } from '@/shared/ui/toast'
 import { formatMoment } from '../period'
 import { inPickupWindow, type BookingPhase } from '../status'
-import type { Booking } from '../types'
+import type { Booking, TripInspection } from '../types'
 import { tripApi } from './api'
-import { canSubmitPhotos, startHint, TRIP_PHOTOS_MAX, TRIP_PHOTOS_MIN, type TripMode } from './logic'
+import { canSubmitPhotos, MAX_DAMAGE_LENGTH, parseInspection, startHint, TRIP_PHOTOS_MAX, TRIP_PHOTOS_MIN, type InspectionDraft, type TripMode } from './logic'
 
 interface Props {
   booking: Booking
@@ -23,19 +24,21 @@ interface Props {
 const COPY: Record<TripMode, { open: string; title: string; text: string; submit: string; done: string }> = {
   start: {
     open: 'Начать поездку',
-    title: 'Фото перед поездкой',
-    text: 'Сфотографируйте машину со всех сторон и салон. Эти фото фиксируют состояние до поездки и попадут в договор.',
+    title: 'Чек-лист получения машины',
+    text: 'Сфотографируйте кузов со всех сторон. Если заметили повреждения, опишите и снимите их крупным планом.',
     submit: 'Начать поездку',
     done: 'Поездка началась. Хорошей дороги!',
   },
   finish: {
     open: 'Завершить поездку',
-    title: 'Фото после поездки',
-    text: 'Сфотографируйте машину со всех сторон и салон. Оставьте её на разрешённой стоянке и укажите адрес для следующего арендатора.',
+    title: 'Чек-лист возврата машины',
+    text: 'Сфотографируйте кузов со всех сторон. Оставьте машину на разрешённой стоянке и укажите её адрес.',
     submit: 'Завершить поездку',
     done: 'Поездка завершена. Адрес стоянки сохранён.',
   },
 }
+
+const inspectionFields = ['odometerKm', 'fuelOrChargePercent', 'existingDamage', 'returnAddress', 'photosBefore', 'photosAfter'] as const
 
 /**
  * B10 и B11. Кнопки «Начать поездку» (бронь подтверждена, время пришло) и «Завершить поездку» (поездка идёт)
@@ -82,14 +85,21 @@ function TripPanel({ booking, mode, canSubmit, early, onClose, onError }: {
 }) {
   const qc = useQueryClient()
   const uploader = usePhotoUploader('bookings', TRIP_PHOTOS_MAX)
+  const [draft, setDraft] = useState<InspectionDraft>({ odometerKm: '', fuelOrChargePercent: '', existingDamage: '' })
   const [address, setAddress] = useState(booking.pickupAddress ?? '')
   const [addressTouched, setAddressTouched] = useState(false)
+  const [checked, setChecked] = useState(false)
+  const [serverErrors, setServerErrors] = useState<Partial<Record<(typeof inspectionFields)[number], string>>>({})
   const addressError = !address.trim() ? 'Укажите адрес стоянки' : address.trim().length > 255 ? 'Не больше 255 символов' : undefined
+  const inspection = parseInspection(draft)
+  const errors = checked && 'errors' in inspection ? inspection.errors : {}
+  const photosOk = canSubmitPhotos(uploader.urls.length, uploader.busy)
+  const photosError = checked && !uploader.busy && !photosOk ? 'Добавьте хотя бы одно фото кузова' : undefined
   const copy = COPY[mode]
   const submit = useMutation({
-    mutationFn: () => mode === 'start'
-      ? tripApi.start(booking.id, uploader.urls)
-      : tripApi.finish(booking.id, uploader.urls, address.trim()),
+    mutationFn: (data: TripInspection) => mode === 'start'
+      ? tripApi.start(booking.id, uploader.urls, data)
+      : tripApi.finish(booking.id, uploader.urls, address.trim(), data),
     onSuccess: (updated) => {
       qc.setQueryData(['bookings', 'detail', booking.id], updated)
       for (const key of ['bookings', 'car', 'cars', 'nav', 'ratings', 'favorites', 'pdd', 'dashboard']) {
@@ -100,42 +110,64 @@ function TripPanel({ booking, mode, canSubmit, early, onClose, onError }: {
       onClose()
     },
     onError: (e) => {
-      onError(errorMessage(e))
+      const fields = requestFieldErrors(e, inspectionFields)
+      setServerErrors(fields)
+      if (!Object.keys(fields).length) onError(errorMessage(e))
       void qc.invalidateQueries({ queryKey: ['bookings', 'detail', booking.id] })
     },
   })
 
+  function changeField(field: keyof InspectionDraft, value: string) {
+    setDraft((current) => ({ ...current, [field]: value }))
+    setServerErrors((current) => ({ ...current, [field]: undefined }))
+  }
+
+  function submitChecklist(e: FormEvent) {
+    e.preventDefault()
+    if (!canSubmit || submit.isPending || uploader.busy) return
+    setChecked(true)
+    setAddressTouched(true)
+    if ('errors' in inspection || !photosOk || (mode === 'finish' && addressError)) return
+    onError(null)
+    setServerErrors({})
+    submit.mutate(inspection.data)
+  }
+
   return (
-    <div className="w-full rounded-2xl border border-line bg-surface-2 p-4">
+    <form onSubmit={submitChecklist} noValidate className="w-full rounded-2xl border border-line bg-surface-2 p-4">
       <h3 className="font-semibold text-fg">{copy.title}</h3>
       <p className="mt-1 text-sm text-muted">{copy.text}</p>
       {early && <p className="mt-1 text-sm text-muted">Оплата начнётся с фактического старта. Время возврата {formatMoment(booking.plannedEndAt)}.</p>}
-      {mode === 'finish' && (
-        <div className="mt-3">
-          <TextField label="Адрес стоянки" value={address} required onChange={(e) => setAddress(e.target.value)} onBlur={() => setAddressTouched(true)}
-            hint="Укажите город, улицу и номер дома." placeholder="Минск, пр. Независимости, 1" error={addressTouched ? addressError : undefined} />
+      <fieldset disabled={submit.isPending} className="mt-3 space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField label="Пробег по одометру, км" value={draft.odometerKm} required inputMode="numeric" onChange={(e) => changeField('odometerKm', e.target.value)}
+            hint="Например, 82750" error={errors.odometerKm ?? serverErrors.odometerKm} />
+          <TextField label="Топливо или заряд, %" value={draft.fuelOrChargePercent} required inputMode="numeric" onChange={(e) => changeField('fuelOrChargePercent', e.target.value)}
+            hint="От 0 до 100. Например, 75." error={errors.fuelOrChargePercent ?? serverErrors.fuelOrChargePercent} />
         </div>
-      )}
-      <div className="mt-3">
-        <PhotoPicker uploader={uploader} label="Фото" min={TRIP_PHOTOS_MIN} max={TRIP_PHOTOS_MAX} capture hint="Фото сжимаются и загружаются сразу после выбора." />
-      </div>
+        {mode === 'start' ? (
+          <TextAreaField label="Повреждения при получении (необязательно)" value={draft.existingDamage} rows={3} onChange={(e) => changeField('existingDamage', e.target.value)}
+            hint={`Например, царапина на переднем бампере. До ${MAX_DAMAGE_LENGTH} символов. Запись увидят арендатор и владелец машины.`} error={errors.existingDamage ?? serverErrors.existingDamage} />
+        ) : (
+          <TextField label="Адрес стоянки" value={address} required onChange={(e) => {
+            setAddress(e.target.value)
+            setServerErrors((current) => ({ ...current, returnAddress: undefined }))
+          }} onBlur={() => setAddressTouched(true)}
+            hint="Укажите фактический адрес. Например, Минск, пр. Независимости, 1." error={(addressTouched ? addressError : undefined) ?? serverErrors.returnAddress} />
+        )}
+        <PhotoPicker uploader={uploader} label="Фото кузова" min={TRIP_PHOTOS_MIN} max={TRIP_PHOTOS_MAX} capture
+          hint="Фото загружаются сразу после выбора." error={photosError ?? (mode === 'start' ? serverErrors.photosBefore : serverErrors.photosAfter)} />
+      </fieldset>
       <div className="mt-4 grid grid-cols-2 gap-3">
-        <Button variant="dark" loading={submit.isPending}
-          disabled={!canSubmit || !canSubmitPhotos(uploader.urls.length, uploader.busy)}
-          onClick={() => {
-            setAddressTouched(true)
-            if (mode === 'finish' && addressError) return
-            onError(null)
-            submit.mutate()
-          }}>
+        <Button type="submit" variant="dark" loading={submit.isPending} disabled={!canSubmit || uploader.busy}>
           {copy.submit}
         </Button>
-        <Button variant="outline" disabled={submit.isPending} onClick={onClose}>
+        <Button type="button" variant="outline" disabled={submit.isPending} onClick={onClose}>
           Отмена
         </Button>
       </div>
       {uploader.busy && <p className="mt-2 text-xs text-muted">Дождитесь окончания загрузки фото.</p>}
-    </div>
+    </form>
   )
 }
 

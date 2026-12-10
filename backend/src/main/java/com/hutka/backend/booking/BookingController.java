@@ -42,6 +42,12 @@ public class BookingController {
         bookingService.checkAvailability(userId, carId, start, end);
     }
 
+    @PostMapping("/{id}/extend")
+    public BookingResponse extend(@AuthenticationPrincipal UUID userId, @PathVariable UUID id,
+                                  @RequestParam Instant expectedEnd) {
+        return bookingService.extend(userId, id, expectedEnd);
+    }
+
     /** Мои брони как арендатора, опционально по статусу. */
     @GetMapping
     public List<BookingResponse> myBookings(@AuthenticationPrincipal UUID userId,
@@ -68,13 +74,13 @@ public class BookingController {
     @PostMapping("/{id}/start")
     public BookingResponse start(@AuthenticationPrincipal UUID userId, @PathVariable UUID id,
                                  @Valid @RequestBody StartTripRequest request) {
-        return bookingService.start(userId, id, request.photosBefore());
+        return bookingService.start(userId, id, request);
     }
 
     @PostMapping("/{id}/finish")
     public BookingResponse finish(@AuthenticationPrincipal UUID userId, @PathVariable UUID id,
                                   @Valid @RequestBody FinishTripRequest request) {
-        return bookingService.finish(userId, id, request.photosAfter(), request.returnAddress());
+        return bookingService.finish(userId, id, request);
     }
 
     @PostMapping("/{id}/pickup-issue")

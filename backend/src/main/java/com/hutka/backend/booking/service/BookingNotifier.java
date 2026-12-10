@@ -15,6 +15,8 @@ public interface BookingNotifier {
     /** Статус изменился (подтверждена, отклонена, отменена, начата, завершена). */
     void statusChanged(Booking booking, Car car);
 
+    void tripExtended(Booking booking, Car car);
+
     void partnerDeclined(Booking booking, Car car);
 
     void pickupChanged(Booking booking, Car car);

@@ -59,7 +59,7 @@ describe('дашборд', () => {
     expect(statusRows({ finished: 5, pending: 2, weird: 1 }).map((r) => r.label)).toEqual(['Ожидают', 'Завершены', 'weird'])
   })
   it('плитки очередей ведут на экраны очередей, срочные тикеты в примечании', () => {
-    const t = queueTiles({ licenseRequests: 2, carModeration: 1, openDisputes: 0, openTickets: 4, urgentOpenTickets: 1 })
+    const t = queueTiles({ licenseRequests: 2, carModeration: 1, openDisputes: 0, openTickets: 4, urgentOpenTickets: 1, overdueTrips: 0, failedRefunds: 0 })
     expect(t.map((x) => x.to)).toEqual(['/admin/license-requests', '/admin/cars?moderationStatus=pending', '/admin/disputes', '/admin/tickets'])
     expect(t[3].note).toBe('срочных: 1')
     expect(t[0].note).toBeUndefined()

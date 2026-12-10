@@ -1,5 +1,7 @@
 package com.hutka.backend.pddtest.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hutka.backend.auth.User;
 import com.hutka.backend.auth.enums.VerificationStatus;
 import com.hutka.backend.pddtest.PddDiscountRepository;
@@ -63,6 +65,32 @@ class PddTestServiceTest {
                 .map(question -> new PddAnswerItem(question.getId(), 1))
                 .toList();
         assertThat(service.submit(userId, new SubmitAnswersRequest(attemptId, answers)).errorsCount()).isZero();
+    }
+
+    @Test
+    void revealsOnlyIncorrectAndUnansweredQuestionsAfterSubmission() {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        PddTestStartResponse issued = startAndEditQuestionBank();
+        JsonNode start = mapper.valueToTree(issued);
+        assertThat(start.path("incorrectAnswers").isMissingNode()).isTrue();
+        assertThat(start.path("questions").get(0).path("correctIndex").isMissingNode()).isTrue();
+
+        List<PddAnswerItem> answers = IntStream.range(0, original.size() - 1)
+                .mapToObj(index -> new PddAnswerItem(original.get(index).getId(), index == 0 ? 2 : 1))
+                .toList();
+        var result = service.submit(userId, new SubmitAnswersRequest(attemptId, answers));
+        JsonNode review = mapper.valueToTree(result).path("incorrectAnswers");
+
+        assertThat(result.errorsCount()).isEqualTo(2);
+        assertThat(review.isArray()).isTrue();
+        assertThat(review.size()).isEqualTo(2);
+        assertThat(review.get(0).path("questionId").asText()).isEqualTo(original.getFirst().getId().toString());
+        assertThat(review.get(0).path("questionText").asText()).isEqualTo("Question 0");
+        assertThat(review.get(0).path("selectedAnswer").asText()).isEqualTo("Another incorrect answer");
+        assertThat(review.get(0).path("correctAnswer").asText()).isEqualTo("Correct");
+        assertThat(review.get(1).path("questionText").asText()).isEqualTo("Question 9");
+        assertThat(review.get(1).path("selectedAnswer").isNull()).isTrue();
+        assertThat(review.get(1).path("correctAnswer").asText()).isEqualTo("Correct");
     }
 
     private PddTestStartResponse startAndEditQuestionBank() {

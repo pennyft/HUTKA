@@ -97,7 +97,7 @@ public class PddTestService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Вопрос не входит в эту попытку");
             }
             PddIssuedQuestion question = byId.get(item.questionId());
-            if (question != null && item.answerIndex() >= question.variants().size()) {
+            if (item.answerIndex() < 0 || (question != null && item.answerIndex() >= question.variants().size())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Недопустимый номер варианта ответа");
             }
             if (answers.put(item.questionId(), item.answerIndex()) != null) {
@@ -107,7 +107,15 @@ public class PddTestService {
 
         Map<UUID, Integer> correct = byId.values().stream()
                 .collect(Collectors.toMap(PddIssuedQuestion::id, PddIssuedQuestion::correctIndex));
-        int errors = PddScoring.countErrors(issued, correct, answers);
+        List<PddIncorrectAnswer> incorrect = PddScoring.incorrectQuestionIds(issued, correct, answers).stream()
+                .map(id -> {
+                    PddIssuedQuestion question = byId.get(id);
+                    Integer selected = answers.get(id);
+                    return new PddIncorrectAnswer(id, question.text(),
+                            selected == null ? null : question.variants().get(selected),
+                            question.variants().get(question.correctIndex()));
+                }).toList();
+        int errors = incorrect.size();
         boolean passed = errors <= PddRules.MAX_ERRORS;
 
         attempt.setStatus(PddAttemptStatus.completed);
@@ -129,7 +137,7 @@ public class PddTestService {
 
         CycleState cycle = currentCycle(userId, now);
         return new PddAttemptResultResponse(attempt.getId(), attempt.getAttemptNumber(), errors, passed,
-                toCycleInfo(cycle), discountInfo);
+                toCycleInfo(cycle), discountInfo, incorrect);
     }
 
 

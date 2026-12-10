@@ -1,5 +1,7 @@
 package com.hutka.backend.adminapi;
 
+import com.hutka.backend.adminapi.dto.AdminPage;
+import com.hutka.backend.adminapi.dto.DashboardAttentionItem;
 import com.hutka.backend.adminapi.dto.DashboardResponse;
 import com.hutka.backend.adminapi.service.AdminDashboardService;
 import lombok.RequiredArgsConstructor;
@@ -19,5 +21,11 @@ public class AdminDashboardController {
     @GetMapping
     public DashboardResponse dashboard(@RequestParam(required = false) Integer days) {
         return dashboardService.dashboard(days);
+    }
+
+    @GetMapping("/attention")
+    public AdminPage<DashboardAttentionItem> attention(@RequestParam DashboardAttentionItem.Kind kind,
+                                                       @RequestParam(defaultValue = "0") int page) {
+        return dashboardService.attention(kind, page);
     }
 }

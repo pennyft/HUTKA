@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +83,14 @@ public class AdminCarService {
     public AdminCarResponse details(UUID carId) {
         Car car = cars.findById(carId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Машина не найдена"));
+        User partner = users.findByIdIn(List.of(car.getPartnerId())).stream().findFirst().orElse(null);
+        return toResponse(car, partner);
+    }
+
+    @Transactional
+    public AdminCarResponse updatePhotos(UUID carId, List<String> photos) {
+        Car car = lockCar(carId);
+        car.setPhotos(new ArrayList<>(photos));
         User partner = users.findByIdIn(List.of(car.getPartnerId())).stream().findFirst().orElse(null);
         return toResponse(car, partner);
     }

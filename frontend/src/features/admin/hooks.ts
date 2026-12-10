@@ -6,7 +6,7 @@ import { toast } from '@/shared/ui/toast'
 import { ADMIN_PAGE_SIZE, adminApi, type UsersQuery } from './api'
 import { pageCount } from './logic'
 import { useAdminStore } from './store'
-import type { AdminUserDetail } from './types'
+import type { AdminUserDetail, DashboardAttentionKind } from './types'
 
 /** Запросы админки идут только при живой сессии: до проверки /admin/auth/me и после выхода они не нужны. */
 const useAuthed = () => useAdminStore((s) => s.status === 'authed')
@@ -14,6 +14,17 @@ const useAuthed = () => useAdminStore((s) => s.status === 'authed')
 export function useDashboard(days: number) {
   const authed = useAuthed()
   return useQuery({ queryKey: ['admin', 'dashboard', days], queryFn: ({ signal }) => adminApi.dashboard(days, signal), enabled: authed, staleTime: 30_000, refetchInterval: 60_000 })
+}
+
+export function useDashboardAttention(kind: DashboardAttentionKind, page: number) {
+  const authed = useAuthed()
+  return useQuery({
+    queryKey: ['admin', 'dashboard', 'attention', kind, page],
+    queryFn: ({ signal }) => adminApi.dashboardAttention(kind, page, signal),
+    enabled: authed,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
 }
 
 /** Список пользователей. Пока грузится следующая страница или меняется фильтр, показываем прежний результат: таблица не мигает. */

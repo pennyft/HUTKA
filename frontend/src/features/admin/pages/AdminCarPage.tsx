@@ -1,15 +1,22 @@
 import { useState, type ReactNode } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { PhotoGrid } from '@/features/bookings/components/PhotoGrid'
 import { BOOKING_MODE_LABEL, FUEL_LABEL, TRANSMISSION_LABEL } from '@/features/partner/labels'
+import { PHOTOS_MAX, PHOTOS_MIN } from '@/features/partner/schema'
 import { formatDateTime, formatMoney } from '@/shared/lib/format'
+import { PhotoPicker } from '@/shared/photos/PhotoPicker'
+import { usePhotoUploader } from '@/shared/photos/usePhotoUploader'
 import { Button } from '@/shared/ui/Button'
 import { Skeleton } from '@/shared/ui/Skeleton'
+import { toast } from '@/shared/ui/toast'
 import { Pill } from '../components/Pills'
 import { ReasonForm } from '../components/ReasonForm'
 import { adminCarBadges, carActions, hasDoubleHiding, inspectionState } from '../cars/logic'
 import { useAdminCar, useCarModeration } from '../cars/hooks'
+import { carsApi } from '../cars/api'
+import type { AdminCar } from '../cars/types'
 import { formatDay } from '../logic'
 
 function Row({ label, value }: { label: string; value: ReactNode }) {
@@ -17,6 +24,37 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
         <div className="flex justify-between gap-4 py-1.5 text-sm">
             <dt className="shrink-0 text-muted">{label}</dt>
             <dd className="min-w-0 break-words text-right font-medium text-fg">{value}</dd>
+        </div>
+    )
+}
+
+function CarPhotoEditor({ car, onClose }: { car: AdminCar; onClose: () => void }) {
+    const uploader = usePhotoUploader('cars', PHOTOS_MAX, car.photos, carsApi.presignPhoto)
+    const qc = useQueryClient()
+    const save = useMutation({
+        mutationFn: (photos: string[]) => carsApi.updatePhotos(car.id, photos),
+        onSuccess: (updated) => {
+            qc.setQueryData(['admin', 'car', car.id], updated)
+            for (const queryKey of [['admin', 'cars'], ['car', car.id], ['cars'], ['favorites'], ['partner']]) {
+                void qc.invalidateQueries({ queryKey })
+            }
+            toast.success('Фотографии сохранены.')
+            onClose()
+        },
+    })
+
+    return (
+        <div className="space-y-3">
+            <fieldset disabled={save.isPending}>
+                <PhotoPicker uploader={uploader} label="Фотографии машины" min={PHOTOS_MIN} max={PHOTOS_MAX} />
+            </fieldset>
+            {save.isError && <p className="text-sm text-danger" role="alert">{errorMessage(save.error)}</p>}
+            <div className="flex flex-wrap gap-2">
+                <Button className="sm:w-auto" loading={save.isPending}
+                    disabled={uploader.busy || uploader.failed || uploader.urls.length < PHOTOS_MIN}
+                    onClick={() => save.mutate(uploader.urls)}>Сохранить фото</Button>
+                <Button variant="outline" className="sm:w-auto" disabled={save.isPending} onClick={onClose}>Отмена</Button>
+            </div>
         </div>
     )
 }
@@ -39,6 +77,7 @@ export default function AdminCarPage() {
     const { data: c, isPending, isError, error, refetch } = useAdminCar(carId)
     const m = useCarModeration()
     const [mode, setMode] = useState<'reject' | 'hide' | 'delete' | null>(null)
+    const [editingPhotos, setEditingPhotos] = useState(false)
 
     if (isPending) return <div className="mx-auto max-w-4xl space-y-3 px-4 pt-6"><Skeleton className="h-10 w-1/2" aria-hidden /><Skeleton className="h-80 rounded-3xl" aria-hidden /></div>
     if (isError) {
@@ -86,13 +125,18 @@ export default function AdminCarPage() {
                 </p>
             </div>
 
-            {c.photos.length > 0 ? (
-                <section className="rounded-3xl border border-line bg-surface p-5">
-                    <PhotoGrid title={`Фотографии (${c.photos.length})`} urls={c.photos} />
-                </section>
-            ) : (
-                <p className="rounded-3xl border border-danger/40 bg-surface p-5 text-sm text-danger">У машины нет фотографий.</p>
-            )}
+            <section className="space-y-3 rounded-3xl border border-line bg-surface p-5">
+                {editingPhotos ? <CarPhotoEditor key={c.id} car={c} onClose={() => setEditingPhotos(false)} /> : (
+                    <>
+                        {c.photos.length > 0 ? <PhotoGrid title={`Фотографии (${c.photos.length})`} urls={c.photos} /> : (
+                            <p className="text-sm text-muted">У машины нет фотографий. Она скрыта из публичного каталога.</p>
+                        )}
+                        <Button variant="outline" className="sm:w-auto" onClick={() => setEditingPhotos(true)}>
+                            {c.photos.length ? 'Изменить фото' : 'Добавить фото'}
+                        </Button>
+                    </>
+                )}
+            </section>
 
             <div className="grid gap-5 md:grid-cols-2">
                 <section className="rounded-3xl border border-line bg-surface p-5">

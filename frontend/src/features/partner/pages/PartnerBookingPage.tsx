@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorMessage } from '@/api/errors'
 import { bookingsApi } from '@/features/bookings/api'
 import { BookingStatusBadge } from '@/features/bookings/components/BookingStatusBadge'
-import { PhotoGrid } from '@/features/bookings/components/PhotoGrid'
+import { InspectionRecords } from '@/features/bookings/components/InspectionRecords'
 import { RatingForm } from '@/features/bookings/components/RatingForm'
 import { useBooking } from '@/features/bookings/hooks'
 import { formatMoment, formatPeriod } from '@/features/bookings/period'
@@ -159,12 +159,7 @@ export default function PartnerBookingPage() {
                 {b.declineReason && <p className="mt-3 text-sm text-muted">{b.declineReason}</p>}
             </section>
 
-            {(b.photosBefore.length > 0 || b.photosAfter.length > 0) && (
-                <section className="space-y-4 rounded-3xl border border-line bg-surface p-5">
-                    <PhotoGrid title="Фото до поездки" urls={b.photosBefore} />
-                    <PhotoGrid title="Фото после поездки" urls={b.photosAfter} />
-                </section>
-            )}
+            <InspectionRecords booking={b} />
 
             {finished && (
                 <section className="rounded-3xl border border-line bg-surface p-5">

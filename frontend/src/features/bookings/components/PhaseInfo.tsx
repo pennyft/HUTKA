@@ -30,11 +30,12 @@ export function PhaseInfo({ booking, now }: { booking: Booking; now: Date }) {
       const start = booking.startAvailableAt ?? booking.plannedStartAt
       const deadline = noShowDeadline(booking)
       if (now.getTime() < Date.parse(start)) {
-        lines.push({ text: `Начать поездку можно с ${formatMoment(start)}.` })
+        lines.push({ text: `До начала ${formatDuration(minutes(Date.parse(start) - now.getTime()))}. Начать поездку можно с ${formatMoment(start)}.` })
       } else if (now < deadline && booking.carUnavailableForStart) {
         lines.push({ text: 'Машина пока недоступна для старта. Если её нет по адресу выдачи, сообщите в поддержку.', warn: true })
       } else if (now < deadline) {
-        lines.push({ text: `Можно начинать поездку. Если не начать до ${formatMoment(deadline.toISOString())}, бронь отменится автоматически.` })
+        const startText = now.getTime() < Date.parse(booking.plannedStartAt) ? 'Доступен ранний старт.' : 'Можно начинать поездку.'
+        lines.push({ text: `${startText} Если не начать до ${formatMoment(deadline.toISOString())}, бронь отменится автоматически.` })
       } else {
         lines.push({ text: 'Время начала поездки вышло, бронь будет отменена автоматически.', warn: true })
       }
@@ -58,7 +59,10 @@ export function PhaseInfo({ booking, now }: { booking: Booking; now: Date }) {
           warn: left <= 0,
         })
       } else {
-        lines.push({ text: `Верните машину до ${formatMoment(booking.plannedEndAt)}.` })
+        const left = Date.parse(booking.plannedEndAt) - now.getTime()
+        lines.push({ text: left > 0
+          ? `До возврата ${formatDuration(minutes(left))}. Верните машину до ${formatMoment(booking.plannedEndAt)}.`
+          : 'Наступило время возврата.' })
       }
       break
     }

@@ -1,7 +1,8 @@
 import { adminHttp } from '@/api/adminHttp'
-import type { AdminPage, AdminRatingItem, AdminSession, AdminUserDetail, AdminUserSummary, Dashboard, LicenseRequest, VerificationStatus } from './types'
+import type { AdminPage, AdminRatingItem, AdminSession, AdminUserDetail, AdminUserSummary, Dashboard, DashboardAttentionItem, DashboardAttentionKind, LicenseRequest, VerificationStatus } from './types'
 
 export const ADMIN_PAGE_SIZE = 20
+export const ATTENTION_PAGE_SIZE = 8
 
 export interface UsersQuery {
   verificationStatus?: VerificationStatus
@@ -21,6 +22,8 @@ export const adminApi = {
 
   /** GET /admin/dashboard?days=: метрики периода, очереди, ряды по дням и лента событий. */
   dashboard: (days: number, signal?: AbortSignal) => adminHttp.request<Dashboard>('/admin/dashboard', { query: { days }, signal }),
+  dashboardAttention: (kind: DashboardAttentionKind, page: number, signal?: AbortSignal) =>
+    adminHttp.request<AdminPage<DashboardAttentionItem>>('/admin/dashboard/attention', { query: { kind, page }, signal }),
 
   users: (q: UsersQuery, signal?: AbortSignal) =>
     adminHttp.request<AdminPage<AdminUserSummary>>('/admin/users', { query: { ...q, size: ADMIN_PAGE_SIZE }, signal }),
